@@ -104,3 +104,41 @@ A project deployed by quayside rolls back with `quayside rollback <project>`,
 which uses the `:qs-<sha>` tags. The old rollback script only knows the old
 chain's tags. Its older tags still work for images built before the
 migration.
+
+## Moving to the daemon (v0.2)
+
+Once the projects deploy through `quayside ssh-dispatch`, the daemon replaces
+the SSH trigger. Both can run side by side: with a daemon running,
+`ssh-dispatch` and `quayside deploy` hand the deploy to its queue, so a CI job
+over SSH and a webhook for the same push give one deploy and a no-op ("up to
+date").
+
+1. **Install** the new binary and validate it against the live config
+   (`quayside validate`) before restarting anything.
+2. **Look before the first start.** On start the poller queues every project
+   whose remote head is not deployed with a good result. Run
+   `quayside status` and compare with the remote heads; a project the CI
+   never deployed (a failed job, a push while the host was down) deploys on
+   the first pass. A head whose last attempt failed is left alone.
+3. **Swap the units.** `quayside serve` serves the dashboard itself on the same
+   address, so stop `quayside-web.service` first:
+   ```sh
+   systemctl --user disable --now quayside-web
+   systemctl --user enable --now quayside       # examples/systemd/quayside.service
+   journalctl --user -u quayside -f
+   ```
+   The unit needs `KillMode=mixed` and a `TimeoutStopSec` longer than
+   `--grace`, or a restart kills the git and compose processes of a running
+   deploy.
+4. **Webhooks, one project at a time.** Write a secret
+   (`umask 077; openssl rand -hex 32 > ~/.config/quayside/hooks/<p>.secret`),
+   set `webhook_secret_file`, `quayside reload`, and add the webhook in the
+   forge (see [adding-a-project.md](adding-a-project.md)). Use the forge's
+   "test delivery": a 202 means the signature matched (the daemon log shows
+   what it did with it), a 401 means the secret differs.
+5. **Retire the SSH path.** When every project has a webhook (or relies on
+   the poller), remove the deploy job from the CI workflows, then the forced-
+   command key from `authorized_keys` and the old dispatcher.
+
+Housekeeping does not change: the daemon prunes after each deploy as the CLI
+did, following `prune.images` and `prune.buildx`.

@@ -173,10 +173,58 @@
 - Pruning had been done by the old deploy script, so after the move nothing
   pruned. The build cache prune is now on, and images are pruned by a cron job.
 
+## 2026-12-10 (v0.2: the daemon)
+
+- Decision: quayside is meant to be the deploy path for new compose projects,
+  on the production VPS and on other hosts (the UM780, more nodes later), not
+  only a replacement for the old chain. Each host runs its own daemon; a host
+  the forge cannot reach relies on the poller.
+- `internal/server`:
+  - Queue: one worker per project; triggers that arrive during a deploy
+    collapse into one pending entry with the newest sha; dedup on sha against
+    the running and the pending entry; `--force` sticks; a running deploy is
+    never cancelled.
+  - Webhook `POST /hooks/{project}` on the dashboard's listener: HMAC-SHA256
+    from Forgejo, Gitea or GitHub headers, constant-time compare, 1 MiB cap,
+    ping, other events and other branches answered 202 and ignored. The
+    secret file is read on every request, so rotation needs no reload.
+  - Poller: first pass at start, then every `poll_interval`. Rules in
+    `NeedsDeploy`, table-tested.
+  - Socket API at `<state_dir>/quayside.sock` (0600) and its client: the CLI
+    streams the deploy by following the log file, and falls back to running
+    in-process when no daemon listens.
+- `quayside serve` and `quayside reload`. SIGHUP rereads the host config
+  (refused if invalid or if `state_dir` changed). SIGTERM drains: no new work,
+  running deploys get `--grace`, a second signal aborts them.
+- Pipeline: `Deps.OnStart` reports the deploy id and log as soon as the run
+  has them; `DeployIfNeeded` holds the "up to date" check that the CLI and the
+  daemon share.
+- The dashboard reads the host config through a function, so a reload
+  reaches it.
+- `quayside status` shows the daemon's running and pending deploys.
+- `examples/systemd/quayside.service`: `KillMode=mixed` so that a stop only
+  signals the daemon, `TimeoutStopSec` above the grace, `ExecReload`.
+- Decisions where the design was silent:
+  - The socket is in the state dir, not in `$XDG_RUNTIME_DIR`: SSH
+    forced-command sessions may lack that variable.
+  - The poller does not retry a sha whose last attempt failed or was
+    rejected; it does retry an aborted one. A never-deployed project is
+    queued, which is what makes "add to config + reload" enough.
+  - Unknown projects and projects without a webhook secret both answer 404.
+  - A client of the socket may only record the triggers `manual` and `ssh`.
+- e2e: 19 new checks (CLI through the socket, forged and signed webhooks,
+  other branch, clean stop, fallback without a daemon, poller without
+  redeploys). 56/56 on the UM780 (amd64). `scripts/dev/e2e-um780.sh` runs
+  the suite there and makes its age/sops fixtures in the dev container.
+- New guide: [adding-a-project.md](adding-a-project.md). The migration guide
+  has a section on moving a host to the daemon.
+
 ## Next
 
 - Retire what is left of the old deploy script and its rollback script, once
   rolling back to a pre-migration image is no longer needed.
-- v0.2: daemon, webhook, poller and queue with coalescing, socket API.
+- Run the daemon on the production host (migrating.md, "Moving to the
+  daemon"), then add the webhooks and retire the CI SSH key.
+- Run the e2e suite on arm64 with the daemon part.
 - Release binaries and the systemd unit, so that hosts do not need a local
   cross-build.

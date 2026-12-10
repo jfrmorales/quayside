@@ -22,8 +22,9 @@ meets them.
 ## Shape
 
 ```
-quayside serve            daemon: webhook listener, poller, queue, workers   (v0.2)
-quayside deploy <p>       run a deploy (v0.1: in-process; v0.2: via the daemon's socket)
+quayside serve            daemon: webhook listener, poller, queue, workers, dashboard
+quayside reload           make the daemon reread the host config (same as SIGHUP)
+quayside deploy <p>       run a deploy: through the daemon when one runs, else in-process
 quayside rollback <p> [<sha>]
 quayside status [<p>]     what runs where, from which commit, last result
 quayside history <p>      deploys of a project
@@ -32,14 +33,16 @@ quayside secrets [--check] [<p>|--all]   decrypt only, never deploys (DR use)
 quayside prune [--dry-run]
 quayside web [--listen ADDR]   read-only dashboard
 quayside validate         lint host config and every project's .quayside.yaml
-quayside ssh-dispatch     forced-command entry point for the CI SSH key  (v0.1 only)
+quayside ssh-dispatch     forced-command entry point for the CI SSH key (until the key is retired)
 quayside release <p>      leave the hold state after a rollback and deploy the head
 ```
 
-In v0.2 the CLI talks to the daemon over a unix socket
-(`$XDG_RUNTIME_DIR/quayside.sock`), so manual deploys join the same queue and
-locks as webhook ones. When no daemon is running, the CLI takes the same file
-locks itself.
+The CLI talks to the daemon over a unix socket, `<state_dir>/quayside.sock`,
+so manual deploys join the same queue and locks as webhook ones. When no
+daemon is running, the CLI takes the same file locks itself. The socket lives
+in the state dir rather than in `$XDG_RUNTIME_DIR`: an SSH forced-command
+session may not have that variable, and every process that reads the same host
+config then finds the same daemon.
 
 ## Configuration: two layers
 
@@ -216,19 +219,54 @@ fetch brings.
   payload's `ref`, which is safe because the sha is still taken from the
   fetch. The request body is capped at 1 MiB. The endpoint answers `202` as
   soon as the request is queued.
-- **v0.2, poller:** every `poll_interval` it runs `git ls-remote` per project
-  and queues the project if the remote sha differs from the last deployed sha.
-  It sees nothing while the project is in hold.
+- **v0.2, poller:** once at start and then every `poll_interval`, it runs
+  `git ls-remote` per project and queues the project when its head needs a
+  deploy. It sees nothing while the project is in hold, and skips a project
+  the queue already has. A head needs a deploy unless it is deployed with a
+  good result, or it is the sha of the last attempt and that attempt failed or
+  was rejected: a broken commit is not retried every interval, and a new push
+  or a manual deploy tries again. An attempt that was aborted (the daemon
+  stopped, the host rebooted) is retried. A project that was never deployed is
+  queued, so adding one to the host config and reloading deploys it. On a host
+  the forge cannot reach (behind NAT), the poller is the only trigger.
 - **Manual:** `quayside deploy <p>`. `--force` redeploys the same sha.
 
 ### Queue (v0.2)
 
-- One worker per project and one global build semaphore.
+- One worker per project. Builds stay serialized by the global build lock
+  (`build_concurrency` file locks), which CLI runs share.
 - **Coalescing:** a running deploy is never cancelled. Triggers that arrive
   meanwhile collapse into one pending entry carrying the newest sha, so three
-  quick pushes give at most two deploys.
+  quick pushes give at most two deploys. `--force` sticks to the entry.
 - If the webhook and the poller report the same sha, it is deployed once
   (dedup on `project+sha`, against the running and the pending entry).
+- A queued deploy that is not forced is skipped when the head is already
+  deployed with a good result (the same check as `quayside deploy`).
+
+### Daemon (v0.2)
+
+`quayside serve` runs the queue, the poller, the webhook and the dashboard in
+one process, and serves the CLI on the socket.
+
+- **Socket API** (HTTP over the unix socket, mode 0600): `POST /v1/deploy`
+  queues a deploy and streams NDJSON events (`accepted`, `started` with the
+  deploy id and log path, `done` with the outcome). The CLI follows the log
+  file while the deploy runs and exits with the usual codes. A client that
+  disconnects does not stop the deploy. `GET /v1/queue` lists running and
+  pending entries (shown by `quayside status`), `POST /v1/reload` rereads the
+  host config. A client may record only the triggers `manual` and `ssh`.
+- A second daemon on the same state dir refuses to start. A stale socket
+  file left by a dead one is replaced.
+- **Reload** (SIGHUP, `quayside reload`, `systemctl --user reload`): the new
+  host config must validate, or the old one stays. A change of `state_dir` is
+  refused, and a change of `listen.addr` applies at the next restart. Each run
+  reads the host config of the moment it starts.
+- **Stop:** on SIGTERM the daemon stops taking work and waits up to `--grace`
+  (default 10m) for the running deploys; pending entries are dropped, and the
+  poller finds them again after a restart. A second SIGTERM, or the end of the
+  grace period, aborts what still runs, and the pipeline records it as
+  aborted. The systemd unit uses `KillMode=mixed`, so that only the daemon,
+  not the git and compose processes of a running deploy, gets the SIGTERM.
 
 ## Rollback
 
@@ -402,7 +440,7 @@ internal/pipeline/     the steps above, wired through interfaces
 internal/lock/         flock: per project + global build
 internal/store/        sqlite history
 internal/web/          read-only dashboard; its mux takes /hooks/ in v0.2
-internal/server/       webhook (HMAC), poller, queue, socket API   (v0.2)
+internal/server/       queue, webhook (HMAC), poller, socket API and its client
 ```
 
 **Testing.** Every external effect goes through an interface (`Git`,
@@ -435,5 +473,8 @@ with coalescing, socket API. After this the inbound SSH key is retired.
   same kind with a flag.
 - Where does a deploy report its result to the CI job once the CI only fires a
   webhook? A commit status (v0.3) is probably enough.
+- The dashboard and the webhook share one listener. A host whose dashboard
+  must stay on a VPN while the forge can only reach a public address would
+  need a second, webhook-only listener.
 - Should the daemon update itself? Probably not: it is a binary upgrade done
   by hand or by the host's package tooling.
