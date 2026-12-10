@@ -10,6 +10,7 @@ it has not run against a real Docker host yet. The daemon (`serve`) is v0.2.
 
 - [docs/motivation.md](docs/motivation.md): why this exists, what was evaluated and the requirements.
 - [docs/design.md](docs/design.md): architecture, config model, deploy pipeline and milestones.
+- [docs/migrating.md](docs/migrating.md): moving a host from a script-based deploy chain, one project at a time.
 
 ## License
 

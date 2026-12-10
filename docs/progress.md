@@ -92,9 +92,26 @@
   exclusion was checked with flock on the shared file. Pruning stays with the
   old chain for now, and the old prune script keeps the `:qs-*` tags.
 
+### Second project, with secrets
+
+- The second production project takes its sops secrets from a central
+  repository. `quayside secrets --check` reported `ok` against the files the
+  old chain had written, before the first deploy.
+- Bug found and fixed: the sops CLI stores files named `*.env.sops` in the
+  binary format, because it picks the format from the last extension.
+  quayside stripped `.sops` and read them as dotenv. The stored format is now
+  detected from the content, with real-sops tests for both kinds.
+- Pitfall found: a repo with a development `docker-compose.yml` and a
+  `docker-compose.prod.yml` needs `compose.files`, or quayside would deploy the
+  development file.
+- [migrating.md](migrating.md) records the coexistence model, the lock
+  sharing and the per-project checklist.
+
 ## Next
 
-- Migrate the remaining projects, starting with one that has sops secrets.
+- Migrate the remaining projects (hooks via `legacy_bash` next).
+- `validate`: warn when `compose.files` is unset and the compose dir holds more
+  than one compose file.
 - v0.2: daemon, webhook, poller and queue with coalescing, socket API.
 - Release binaries and the systemd unit, so that hosts do not need a local
   cross-build.

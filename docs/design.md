@@ -259,7 +259,10 @@ migrations, change the code in the working tree, or touch secrets.
   own because several projects share it. A local change makes the pull fail
   rather than get overwritten.
 - Decrypted with age through the sops library. Output formats are dotenv,
-  JSON, YAML and binary.
+  JSON, YAML and binary. The format a file is *stored* in is detected from its
+  encrypted content, never from its name: the sops CLI picks the format from
+  the last extension, so a `.env.sops` file is usually in the binary format.
+  Binary secrets that look like dotenv have their values masked one by one.
 - The file is written to a temp file in the destination directory,
   `fsync`'d and renamed, only if the content changed. The run reports whether
   it changed.
