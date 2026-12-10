@@ -77,6 +77,15 @@ GitHub: content type `application/json`, the same secret, *Just the push
 event*. The forge must reach `listen.addr`. Pushes to branches other than the
 deployed one are ignored.
 
+Forgejo and Gitea refuse webhooks to private addresses by default
+(`[webhook] ALLOWED_HOST_LIST = external`). For a daemon on a LAN or VPN
+address, add it on the forge, for example
+`FORGEJO__webhook__ALLOWED_HOST_LIST=external,10.8.0.5` in its environment.
+Otherwise the delivery fails on the forge side and never reaches quayside.
+
+`[skip ci]` in a commit message means nothing to quayside: the webhook and
+the poller deploy the head of the branch whatever the message says.
+
 ## 4. Check
 
 - `quayside status shop`: current and last good commit, last result, and the

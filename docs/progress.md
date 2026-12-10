@@ -219,12 +219,26 @@
 - New guide: [adding-a-project.md](adding-a-project.md). The migration guide
   has a section on moving a host to the daemon.
 
+### The daemon in production
+
+- The production host runs `quayside serve` (unit `quayside.service`) instead
+  of `quayside web`. The CI still calls `ssh-dispatch`, which now hands each
+  deploy to the daemon's queue; the poller runs every 5m.
+- Before the first start, every remote head was compared with the deployed
+  commit. One project was a `[skip ci]` docs commit ahead, which the poller
+  would have deployed on its first pass. It was deployed by hand first. Note:
+  the poller and the webhook ignore `[skip ci]`.
+- Forgejo blocks webhooks to private addresses by default
+  (`ALLOWED_HOST_LIST = external`), and the daemon listens on a WireGuard
+  address. Webhooks need that setting on the forge first.
+
 ## Next
 
 - Retire what is left of the old deploy script and its rollback script, once
   rolling back to a pre-migration image is no longer needed.
-- Run the daemon on the production host (migrating.md, "Moving to the
-  daemon"), then add the webhooks and retire the CI SSH key.
+- Webhooks in production: allow the daemon's address in Forgejo's
+  `ALLOWED_HOST_LIST`, add one webhook per project, then retire the CI SSH
+  key.
 - Run the e2e suite on arm64 with the daemon part.
 - Release binaries and the systemd unit, so that hosts do not need a local
   cross-build.
