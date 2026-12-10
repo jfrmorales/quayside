@@ -139,19 +139,51 @@ func LoadProjectFile(repoRoot string) (*ProjectFile, bool, Problems, error) {
 	return p, exists, ps, nil
 }
 
-// applyComposeFileDefault sets compose.files to the first default file name
-// that exists in the compose dir, when none was configured.
+// applyComposeFileDefault sets compose.files to the default compose file in
+// the compose dir, when none was configured. If the dir holds more than one
+// compose file (a development docker-compose.yml next to an override or a
+// docker-compose.prod.yml, say), it sets nothing and records the candidates:
+// the choice is the project's to make, and Validate reports it.
 func (p *ProjectFile) applyComposeFileDefault(repoRoot string) {
 	if len(p.Compose.Files) > 0 || !filepath.IsLocal(p.Compose.Dir) {
 		return
 	}
 	dir := filepath.Join(repoRoot, p.Compose.Dir)
-	for _, name := range DefaultComposeFiles {
-		if st, err := os.Stat(filepath.Join(dir, name)); err == nil && st.Mode().IsRegular() {
-			p.Compose.Files = []string{name}
-			return
+	found := composeFilesIn(dir)
+	switch len(found) {
+	case 0:
+	case 1:
+		p.Compose.Files = found
+	default:
+		p.composeCandidates = found
+	}
+}
+
+// composeFilesIn lists the files in dir that look like compose files:
+// compose.y[a]ml, docker-compose.y[a]ml and their dotted variants such as
+// docker-compose.prod.yml or compose.override.yaml, sorted by name.
+func composeFilesIn(dir string) []string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		if !e.Type().IsRegular() {
+			continue
+		}
+		name := e.Name()
+		ext := filepath.Ext(name)
+		if ext != ".yml" && ext != ".yaml" {
+			continue
+		}
+		stem := strings.TrimSuffix(name, ext)
+		if stem == "compose" || stem == "docker-compose" ||
+			strings.HasPrefix(stem, "compose.") || strings.HasPrefix(stem, "docker-compose.") {
+			out = append(out, name)
 		}
 	}
+	return out
 }
 
 // expand replaces a leading "~" in every path field and fills in the default

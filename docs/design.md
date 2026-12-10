@@ -103,8 +103,11 @@ hooks:
   legacy_bash: scripts/ci-hooks.sh   # optional compat mode, see Hooks
 ```
 
-A missing `.quayside.yaml` means defaults (`compose.yaml` or
-`docker-compose.yml` in the repo root). Secrets can also live in the project
+A missing `.quayside.yaml` means defaults. When `compose.files` is not set,
+the compose dir must hold exactly one compose file (`compose.yaml`,
+`docker-compose.yml` or a dotted variant such as `docker-compose.prod.yml`). If
+it holds several, validation fails and asks for `compose.files`, because a
+guess could deploy a development file. Secrets can also live in the project
 repo (`source: repo`), but **destinations and modes only ever come from the
 host config**, so a project repo cannot write files outside its own tree.
 

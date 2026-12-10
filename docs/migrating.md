@@ -66,8 +66,9 @@ images, which no container uses.
 1. **Compose files.**
    - If the repo has more than one compose file (a development
      `docker-compose.yml`, an override, a `docker-compose.prod.yml`), set
-     `compose.files` in `.quayside.yaml`. Without it quayside picks
-     `docker-compose.yml`, which in such repos is the development one.
+     `compose.files` in `.quayside.yaml`. quayside refuses to guess
+     (exit 3 with a validation problem), because in such repos
+     `docker-compose.yml` is usually the development file.
    - If the compose file is in a subdirectory, set `compose.dir`.
 2. **Compose project name.** quayside runs compose in the compose dir without
    `-p`, like a script that does `cd <dir> && docker compose -f ...`. Compare

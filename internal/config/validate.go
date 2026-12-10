@@ -134,7 +134,9 @@ func (p *ProjectFile) Validate(repoRoot string) Problems {
 		ps.add("compose.dir", "must be inside the repo, got %q", p.Compose.Dir)
 	}
 	dirOK := filepath.IsLocal(p.Compose.Dir)
-	if len(p.Compose.Files) == 0 && dirOK {
+	if len(p.Compose.Files) == 0 && dirOK && len(p.composeCandidates) > 0 {
+		ps.add("compose.files", "not set, and %q holds several compose files (%s): list the ones to deploy", p.Compose.Dir, strings.Join(p.composeCandidates, ", "))
+	} else if len(p.Compose.Files) == 0 && dirOK {
 		ps.add("compose.files", "no compose file found in %q (looked for %s)", p.Compose.Dir, strings.Join(DefaultComposeFiles, ", "))
 	}
 	for i, f := range p.Compose.Files {

@@ -107,11 +107,14 @@
 - [migrating.md](migrating.md) records the coexistence model, the lock
   sharing and the per-project checklist.
 
+- Follow-up: when `compose.files` is not set and the compose dir holds more
+  than one compose file, the project config is now invalid, both for
+  `validate` and at deploy time (exit 3), instead of picking one in a fixed
+  order.
+
 ## Next
 
 - Migrate the remaining projects (hooks via `legacy_bash` next).
-- `validate`: warn when `compose.files` is unset and the compose dir holds more
-  than one compose file.
 - v0.2: daemon, webhook, poller and queue with coalescing, socket API.
 - Release binaries and the systemd unit, so that hosts do not need a local
   cross-build.

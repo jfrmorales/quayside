@@ -66,6 +66,11 @@ type ProjectFile struct {
 	Health   Health   `yaml:"health"`
 	Rollback Rollback `yaml:"rollback"`
 	Hooks    Hooks    `yaml:"hooks"`
+
+	// composeCandidates lists the compose files found in the compose dir when
+	// compose.files is not set and more than one exists. Picking one of them
+	// silently could deploy a development file, so validation rejects it.
+	composeCandidates []string
 }
 
 // Compose says where the compose files are.

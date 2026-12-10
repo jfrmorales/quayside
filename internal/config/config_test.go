@@ -303,23 +303,41 @@ func TestProjectDefaults(t *testing.T) {
 	}
 }
 
-func TestComposeFileDefaultOrder(t *testing.T) {
-	cases := []struct {
-		files []string
-		want  string
-	}{
-		{[]string{"compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"}, "compose.yaml"},
-		{[]string{"compose.yml", "docker-compose.yml"}, "compose.yml"},
-		{[]string{"docker-compose.yaml", "docker-compose.yml"}, "docker-compose.yml"},
-		{[]string{"docker-compose.yaml"}, "docker-compose.yaml"},
-	}
-	for _, c := range cases {
+func TestComposeFileDefault(t *testing.T) {
+	// A single compose file is picked whatever its name.
+	for _, name := range []string{"compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml", "docker-compose.prod.yml"} {
 		dir := t.TempDir()
-		writeFiles(t, dir, c.files...)
+		writeFiles(t, dir, name, "README.md", "config.yml")
 		p, _, ps, _ := LoadProjectFile(dir)
-		if len(ps) != 0 || !reflect.DeepEqual(p.Compose.Files, []string{c.want}) {
-			t.Errorf("%v: files=%v ps=%v", c.files, p.Compose.Files, ps)
+		if len(ps) != 0 || !reflect.DeepEqual(p.Compose.Files, []string{name}) {
+			t.Errorf("%s: files=%v ps=%v", name, p.Compose.Files, ps)
 		}
+	}
+}
+
+func TestComposeFileDefaultAmbiguous(t *testing.T) {
+	// Several compose files: picking one would be a guess (the classic trap is
+	// a development docker-compose.yml next to docker-compose.prod.yml).
+	cases := [][]string{
+		{"docker-compose.yml", "docker-compose.prod.yml"},
+		{"docker-compose.yml", "docker-compose.override.yml"},
+		{"compose.yaml", "compose.yml"},
+	}
+	for _, files := range cases {
+		dir := t.TempDir()
+		writeFiles(t, dir, files...)
+		p, _, ps, _ := LoadProjectFile(dir)
+		if len(p.Compose.Files) != 0 || len(ps) != 1 || ps[0].Location != "compose.files" ||
+			!strings.Contains(ps[0].Message, "several compose files") {
+			t.Errorf("%v: files=%v ps=%v", files, p.Compose.Files, ps)
+		}
+	}
+	// Setting compose.files explicitly resolves it.
+	dir := t.TempDir()
+	writeFiles(t, dir, "docker-compose.yml", "docker-compose.prod.yml")
+	p, ps := ParseProjectFile([]byte("compose:\n  files: [docker-compose.prod.yml]\n"), dir)
+	if len(ps) != 0 || !reflect.DeepEqual(p.Compose.Files, []string{"docker-compose.prod.yml"}) {
+		t.Errorf("explicit: files=%v ps=%v", p.Compose.Files, ps)
 	}
 }
 
