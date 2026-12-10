@@ -242,14 +242,19 @@
 - Pitfall: Forgejo reads `[skip ci]` anywhere in a commit message, the body
   included. A commit whose body only mentioned it started no run.
 
+## 2026-12-10 (retired)
+
+- Decision: quayside is retired. The same infrastructure already deploys its
+  compose stacks with Komodo (with an agent on the production host), and the
+  dashboard, the main thing quayside added there, is not something anyone
+  checks. Two deploy platforms are not worth one maintainer.
+- The production host went back to its previous chain exactly as it was
+  before the migration (dispatcher, image pruning, crontab), with one fix
+  kept. A dispatched deploy went through the old chain green. The daemon, the
+  binary, the state, the firewall rule, the `:qs-*` tags and the
+  `.quayside.yaml` files of the projects are gone.
+- The repository is archived.
+
 ## Next
 
-- Retire what is left of the old deploy script and its rollback script, once
-  rolling back to a pre-migration image is no longer needed.
-- Paused (2026-12-10): the v0.3 commit-status gate and commit statuses are
-  on the branch `wip/ci-gate`, unfinished (no tests yet). Development stops
-  until it is decided whether quayside stays next to Komodo, which already
-  deploys the homelab's stacks and has an agent on this host.
-- Run the e2e suite on arm64 with the daemon part.
-- Release binaries and the systemd unit, so that hosts do not need a local
-  cross-build.
+Nothing: the project is archived.

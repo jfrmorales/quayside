@@ -4,16 +4,12 @@ GitOps deployments for plain `docker compose` on a single host: on-host builds,
 sops/age secrets, image-tag rollback, health gates and hooks, with no reverse proxy
 and no Kubernetes.
 
-**Status:** v0.1 (the engine and CLI) deploys every project of one production
-host. v0.2, the daemon, is implemented and passes the real-Docker e2e suite:
-`quayside serve` takes webhooks from Forgejo, Gitea and GitHub, polls the
-remotes as a safety net, queues deploys (one per project, with coalescing) and
-serves the read-only dashboard. The CLI joins its queue over a unix socket. See
-[examples/systemd/quayside.service](examples/systemd/quayside.service).
-
-The dashboard (projects, history, live deploy logs, rollback targets) has no
-authentication: bind it to a private interface. `quayside web` serves it alone
-on a host without the daemon.
+**Archived (2026-12-10).** quayside reached production (eleven projects on one
+host, v0.1 engine and v0.2 daemon) and was retired the same day: the
+infrastructure already runs Komodo for compose stacks, and a second deploy
+platform with its own dashboard was not worth maintaining. The host went
+back to its previous script-based chain. The code, the docs and the
+unfinished v0.3 CI gate (branch `wip/ci-gate`) stay here for reference.
 
 - [docs/motivation.md](docs/motivation.md): why this exists, what was evaluated and the requirements.
 - [docs/design.md](docs/design.md): architecture, config model, deploy pipeline and milestones.
