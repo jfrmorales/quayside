@@ -246,8 +246,10 @@
 
 - Retire what is left of the old deploy script and its rollback script, once
   rolling back to a pre-migration image is no longer needed.
-- v0.3: a commit-status gate for the poller and the webhook, then commit
-  statuses back to the forge. Only then can a CI-gated host drop the SSH key.
+- Paused (2026-12-10): the v0.3 commit-status gate and commit statuses are
+  on the branch `wip/ci-gate`, unfinished (no tests yet). Development stops
+  until it is decided whether quayside stays next to Komodo, which already
+  deploys the homelab's stacks and has an agent on this host.
 - Run the e2e suite on arm64 with the daemon part.
 - Release binaries and the systemd unit, so that hosts do not need a local
   cross-build.
