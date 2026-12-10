@@ -36,9 +36,9 @@ PrivateTmp=yes
 ProtectSystem=strict
 ReadWritePaths=%h/.local/state/quayside
 # If the docker CLI complains about ~/.docker being read-only, add that path too.
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectControlGroups=yes
+# ProtectKernelTunables/Modules and ProtectControlGroups are left out on
+# purpose: in a --user unit they make systemd drop capabilities, which the
+# user manager cannot do, and the service dies with status=218/CAPABILITIES.
 RestrictSUIDSGID=yes
 LockPersonality=yes
 # Sockets: AF_UNIX for docker, AF_INET/AF_INET6 for the listener.
