@@ -52,6 +52,7 @@ func (a *app) rootCmd() *cobra.Command {
 		a.pruneCmd(),
 		a.sshDispatchCmd(),
 		a.releaseCmd(),
+		a.webCmd(),
 	)
 	return root
 }

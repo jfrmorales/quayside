@@ -1,0 +1,26 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{template "title" .}} - quayside</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body data-refresh="{{if .Refresh}}10{{end}}">
+<header class="top">
+  <a class="brand" href="/">quayside</a>
+  <div class="meta">
+    <span>version <b>{{.Version}}</b></span>
+    <span>state <b class="mono">{{.StateDir}}</b></span>
+    <span>config <b class="mono">{{.ConfigPath}}</b></span>
+    <span>server time <b><time datetime="{{iso .Now}}">{{ts .Now}}</time></b></span>
+  </div>
+  {{if .Refresh}}<label class="refresh"><input type="checkbox" id="auto-refresh" checked> auto-refresh 10s</label>{{end}}
+</header>
+<main>
+{{template "content" .}}
+</main>
+<script src="/static/app.js" defer></script>
+</body>
+</html>{{end}}

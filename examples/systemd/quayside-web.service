@@ -1,0 +1,48 @@
+# Read-only dashboard as a systemd --user service.
+#
+#   cp quayside-web.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now quayside-web
+#   loginctl enable-linger "$USER"      # keep it running without a login session
+#
+# The listen address comes from listen.addr in ~/.config/quayside/config.yaml
+# (or add --listen to ExecStart). The dashboard has no authentication: bind it
+# to loopback or to a private interface only. An address that does not exist
+# yet at boot, such as a WireGuard IP, is fine: quayside binds with
+# IP_FREEBIND, so there is no need to order the unit after the VPN.
+[Unit]
+Description=quayside dashboard (read-only)
+Documentation=https://github.com/jfrmorales/quayside
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/quayside web
+Restart=on-failure
+RestartSec=5
+
+# Hardening that a user unit can use without breaking what the dashboard needs.
+#
+# It must read the state dir and the project working trees (anywhere under
+# the home), and talk to the docker socket for the rollback targets. That
+# rules out ProtectHome and a PrivateNetwork/RestrictAddressFamilies that
+# would drop AF_UNIX, and it rules out PrivateUsers, which would change who
+# owns the docker socket as seen by the service.
+NoNewPrivileges=yes
+PrivateTmp=yes
+# The whole file system is read-only for this service. quayside web does not
+# write anything, except the SQLite WAL and shared-memory files next to
+# quayside.db, so the state dir has to be writable; add it below if it is not
+# the default.
+ProtectSystem=strict
+ReadWritePaths=%h/.local/state/quayside
+# If the docker CLI complains about ~/.docker being read-only, add that path too.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# Sockets: AF_UNIX for docker, AF_INET/AF_INET6 for the listener.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=default.target

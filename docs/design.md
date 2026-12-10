@@ -30,6 +30,7 @@ quayside history <p>      deploys of a project
 quayside logs <p> [<id>]  log of a deploy (default: latest)
 quayside secrets [--check] [<p>|--all]   decrypt only, never deploys (DR use)
 quayside prune [--dry-run]
+quayside web [--listen ADDR]   read-only dashboard
 quayside validate         lint host config and every project's .quayside.yaml
 quayside ssh-dispatch     forced-command entry point for the CI SSH key  (v0.1 only)
 quayside release <p>      leave the hold state after a rollback and deploy the head
@@ -61,7 +62,7 @@ prune:                           # turn off on a host whose images or caches
 
 age_key_file: ~/.config/sops/age/keys.txt
 
-listen:                          # v0.2
+listen:                          # dashboard now, webhook in v0.2
   addr: 127.0.0.1:9180           # put it behind a tunnel or a private network
 poll_interval: 5m                # v0.2, safety net for lost webhooks
 
@@ -350,6 +351,41 @@ turned off.
   out, ntfy), a Prometheus `/metrics` endpoint on the same listener, and a
   read-only TUI (`quayside status -w`).
 
+### Dashboard
+
+`quayside web [--listen ADDR]` serves a read-only dashboard: an overview of
+every configured project (current and last good sha, hold, last result), the
+history and rollback targets of a project, and each deploy's log, which is
+followed live while the deploy runs. `/api/status` returns the same overview as
+JSON and `/healthz` answers `ok`. Pages are server-rendered with
+`html/template`, embedded in the binary, and use no external CSS, JS or fonts.
+The scripts live in an embedded file, so the Content-Security-Policy forbids
+inline scripts.
+
+- **Read-only by construction.** The handlers see the store through a
+  read-only interface. The dashboard never takes a deploy lock and never runs
+  `AbortStale`, so a row left `running` by a dead process stays `running` until
+  a CLI run cleans it up. Docker is asked only for the rollback targets, and
+  the answer is cached for 30 s. Only GET and HEAD are accepted. There are no
+  action buttons: rollback and release are shown as commands to copy.
+- **Shares the v0.2 listener.** The address is `--listen`, else `listen.addr`,
+  else `127.0.0.1:9180`. The HTTP server lives in `internal/web` with a
+  top-level mux, so v0.2 adds `/hooks/` to the same listener and the same
+  process. The read-only guard wraps only the dashboard routes.
+- **`IP_FREEBIND` on Linux.** The production address can be a WireGuard IP that
+  does not exist yet when the service starts. With `IP_FREEBIND` the bind
+  succeeds anyway, and the service needs no ordering against the VPN unit.
+  Other platforms bind normally.
+- **No authentication, by design.** The dashboard shows commit shas, deploy
+  logs and paths, and it cannot change anything. Access control is the
+  network: bind it to loopback or to a private interface. Logs are redacted
+  when they are written, and secrets are listed by destination, never by
+  value. The log served for a deploy is the file the store records, and only
+  if it resolves (symlinks included) inside `state_dir/logs`. Each response is
+  capped at 5 MiB.
+- The host config is read at startup; restart the service to apply a change.
+  `.quayside.yaml` is read on every page view.
+
 ## Code layout
 
 ```
@@ -364,6 +400,7 @@ internal/health/       gate state machine (pure, table-tested)
 internal/pipeline/     the steps above, wired through interfaces
 internal/lock/         flock: per project + global build
 internal/store/        sqlite history
+internal/web/          read-only dashboard; its mux takes /hooks/ in v0.2
 internal/server/       webhook (HMAC), poller, queue, socket API   (v0.2)
 ```
 

@@ -1,0 +1,78 @@
+{{define "title"}}{{.Name}}{{end}}
+{{define "content"}}
+<div class="crumbs"><a href="/">Projects</a> / {{.Name}}</div>
+<h1>{{.Name}}</h1>
+<div class="cols">
+<div>
+<h2>State</h2>
+<div class="panel"><dl class="kv">
+  <dt>current</dt><dd class="sha">{{with .State}}{{dash .CurrentSHA}}{{else}}-{{end}}</dd>
+  <dt>last good</dt><dd class="sha">{{with .State}}{{dash .LastGoodSHA}}{{else}}-{{end}}</dd>
+  <dt>hold</dt><dd>{{with .State}}{{if .Hold}}<span class="badge hold">hold</span> at <span class="sha">{{.HoldSHA}}</span>{{with .HoldSince}}, since <time datetime="{{iso .}}" data-rel title="{{ts .}}">{{rel .}}</time>{{end}}{{else}}no{{end}}{{else}}no{{end}}</dd>
+</dl></div>
+</div>
+<div>
+<h2>Configuration</h2>
+<div class="panel"><dl class="kv">
+  <dt>path</dt><dd class="mono">{{.Config.Path}}</dd>
+  <dt>branch</dt><dd>{{if .Config.Branch}}<span class="mono">{{.Config.Branch}}</span>{{else}}remote HEAD{{end}}</dd>
+  {{if .Config.ProjectFileOK}}
+  <dt>compose dir</dt><dd class="mono">{{.Config.ComposeDir}}</dd>
+  <dt>compose files</dt><dd class="mono">{{if .Config.ComposeFiles}}{{range $i, $f := .Config.ComposeFiles}}{{if $i}}, {{end}}{{$f}}{{end}}{{else}}-{{end}}</dd>
+  {{end}}
+  <dt>secrets</dt><dd>{{len .Config.Secrets}}</dd>
+</dl>
+{{if .Config.ProjectFileNote}}<div class="notice">{{.Config.ProjectFileNote}}</div>{{end}}
+{{if .Config.Secrets}}
+<div class="scroll"><table>
+<thead><tr><th>Destination</th><th>Source</th><th>Mode</th></tr></thead>
+<tbody>{{range .Config.Secrets}}<tr><td class="mono">{{.Dest}}</td><td>{{.Source}}</td><td class="mono">{{.Mode}}</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}
+</div>
+</div>
+</div>
+
+<h2>Commands</h2>
+<div class="panel hint">
+  <div class="muted">Read-only dashboard: run these on the host (click to copy).</div>
+  <code data-copy>quayside rollback {{.Name}} &lt;sha&gt;</code>
+  <code data-copy>quayside release {{.Name}}</code>
+</div>
+
+<h2>Rollback targets</h2>
+{{if .TargetsErr}}<div class="notice">Rollback targets unavailable: {{.TargetsErr}}</div>{{end}}
+{{if not .TargetsErr}}
+<div class="panel scroll"><table>
+<thead><tr><th>SHA</th><th>Tag</th><th>Tagged</th><th></th></tr></thead>
+<tbody>
+{{range .Targets}}<tr><td class="sha">{{.SHA}}</td><td class="mono">{{.Tag}}</td><td><time datetime="{{iso .Time}}" data-rel title="{{ts .Time}}">{{rel .Time}}</time></td><td><code data-copy class="mono">quayside rollback {{$.Name}} {{.SHA}}</code></td></tr>
+{{else}}<tr><td colspan="4" class="muted">No qs tags exist for every built image of this project.</td></tr>{{end}}
+</tbody></table></div>
+{{end}}
+
+<h2>History</h2>
+<div class="panel scroll"><table>
+<thead><tr><th>ID</th><th>SHA</th><th>Prev</th><th>Trigger</th><th>Result</th><th>Step</th><th>Started</th><th>Duration</th></tr></thead>
+<tbody>
+{{range .Deploys}}
+<tr>
+  <td><a href="/p/{{.Project}}/deploys/{{.ID}}">{{.ID}}</a></td>
+  <td class="sha">{{dash (short .SHA)}}</td>
+  <td class="sha">{{dash (short .PrevSHA)}}</td>
+  <td>{{.Trigger}}</td>
+  <td><span class="badge {{.Result}}">{{.Result}}</span></td>
+  <td>{{dash .FailedStep}}</td>
+  <td><time datetime="{{iso .StartedAt}}" data-rel title="{{ts .StartedAt}}">{{rel .StartedAt}}</time></td>
+  <td>{{dur .}}</td>
+</tr>
+{{else}}
+<tr><td colspan="8" class="muted">No deploys recorded yet.</td></tr>
+{{end}}
+</tbody></table></div>
+<div class="pager">
+  {{if gt .Page 1}}<a href="/p/{{.Name}}?page={{sub .Page 1}}">&larr; newer</a>{{end}}
+  {{if .HasMore}}<a href="/p/{{.Name}}?page={{add .Page 1}}">older &rarr;</a>{{end}}
+  <span class="muted">page {{.Page}}</span>
+</div>
+{{end}}

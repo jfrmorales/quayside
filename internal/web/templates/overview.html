@@ -1,0 +1,52 @@
+{{define "title"}}Overview{{end}}
+{{define "content"}}
+<h1>Projects</h1>
+<div class="panel scroll">
+<table>
+<thead><tr><th>Project</th><th>Current</th><th>Last good</th><th>Hold</th><th>Last deploy</th><th>Trigger</th><th>When</th><th>Duration</th></tr></thead>
+<tbody>
+{{range .Rows}}
+<tr>
+  <td><a href="/p/{{.Name}}">{{.Name}}</a></td>
+  <td class="sha">{{with .State}}{{dash (short .CurrentSHA)}}{{else}}-{{end}}</td>
+  <td class="sha">{{with .State}}{{dash (short .LastGoodSHA)}}{{else}}-{{end}}</td>
+  <td>{{with .State}}{{if .Hold}}<span class="badge hold" title="hold at {{.HoldSHA}}">hold</span> <span class="sha">{{short .HoldSHA}}</span>{{with .HoldSince}} <span class="muted">since <time datetime="{{iso .}}" data-rel>{{rel .}}</time></span>{{end}}{{else}}<span class="muted">-</span>{{end}}{{else}}<span class="muted">-</span>{{end}}</td>
+  {{with .Last}}
+  <td><a href="/p/{{.Project}}/deploys/{{.ID}}"><span class="badge {{.Result}}">{{.Result}}</span></a>{{if .FailedStep}} <span class="muted">{{.FailedStep}}</span>{{end}}</td>
+  <td>{{.Trigger}}</td>
+  <td><time datetime="{{iso .StartedAt}}" data-rel title="{{ts .StartedAt}}">{{rel .StartedAt}}</time></td>
+  <td>{{dur .}}</td>
+  {{else}}
+  <td class="muted">no deploys</td><td></td><td></td><td></td>
+  {{end}}
+</tr>
+{{else}}
+<tr><td colspan="8" class="muted">No projects in the host config.</td></tr>
+{{end}}
+</tbody>
+</table>
+</div>
+
+<h2>Recent deploys</h2>
+<div class="panel scroll">
+<table>
+<thead><tr><th>ID</th><th>Project</th><th>SHA</th><th>Trigger</th><th>Result</th><th>Step</th><th>Started</th><th>Duration</th></tr></thead>
+<tbody>
+{{range .Recent}}
+<tr>
+  <td>{{if isProject .Project}}<a href="/p/{{.Project}}/deploys/{{.ID}}">{{.ID}}</a>{{else}}{{.ID}}{{end}}</td>
+  <td>{{if isProject .Project}}<a href="/p/{{.Project}}">{{.Project}}</a>{{else}}{{.Project}}{{end}}</td>
+  <td class="sha">{{dash (short .SHA)}}</td>
+  <td>{{.Trigger}}</td>
+  <td><span class="badge {{.Result}}">{{.Result}}</span></td>
+  <td>{{dash .FailedStep}}</td>
+  <td><time datetime="{{iso .StartedAt}}" data-rel title="{{ts .StartedAt}}">{{rel .StartedAt}}</time></td>
+  <td>{{dur .}}</td>
+</tr>
+{{else}}
+<tr><td colspan="8" class="muted">No deploys recorded yet.</td></tr>
+{{end}}
+</tbody>
+</table>
+</div>
+{{end}}

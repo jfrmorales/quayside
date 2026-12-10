@@ -8,6 +8,11 @@ and no Kubernetes.
 history, logs, secrets, prune, ssh-dispatch) is wired and tested against fakes;
 it has not run against a real Docker host yet. The daemon (`serve`) is v0.2.
 
+`quayside web` serves a read-only dashboard (projects, history, live deploy
+logs, rollback targets) with no external assets. It has no authentication: bind
+it to a private interface. See the Dashboard section of the design doc and
+[examples/systemd/quayside-web.service](examples/systemd/quayside-web.service).
+
 - [docs/motivation.md](docs/motivation.md): why this exists, what was evaluated and the requirements.
 - [docs/design.md](docs/design.md): architecture, config model, deploy pipeline and milestones.
 - [docs/migrating.md](docs/migrating.md): moving a host from a script-based deploy chain, one project at a time.

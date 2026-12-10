@@ -1,0 +1,22 @@
+{{define "title"}}{{.Deploy.Project}} #{{.Deploy.ID}}{{end}}
+{{define "content"}}
+<div class="crumbs"><a href="/">Projects</a> / <a href="/p/{{.Deploy.Project}}">{{.Deploy.Project}}</a> / deploy {{.Deploy.ID}}</div>
+<h1>Deploy #{{.Deploy.ID}} <span class="badge {{.Deploy.Result}}">{{.Deploy.Result}}</span></h1>
+<div class="panel"><dl class="kv">
+  <dt>project</dt><dd><a href="/p/{{.Deploy.Project}}">{{.Deploy.Project}}</a></dd>
+  <dt>sha</dt><dd class="sha">{{dash .Deploy.SHA}}</dd>
+  <dt>previous sha</dt><dd class="sha">{{dash .Deploy.PrevSHA}}</dd>
+  <dt>trigger</dt><dd>{{.Deploy.Trigger}}</dd>
+  <dt>started</dt><dd>{{ts .Deploy.StartedAt}} (<time datetime="{{iso .Deploy.StartedAt}}" data-rel>{{rel .Deploy.StartedAt}}</time>)</dd>
+  <dt>finished</dt><dd>{{with .Deploy.FinishedAt}}{{ts .}}{{else}}-{{end}}</dd>
+  <dt>duration</dt><dd>{{dur .Deploy}}</dd>
+  <dt>failed step</dt><dd>{{dash .Deploy.FailedStep}}</dd>
+  <dt>message</dt><dd>{{dash .Deploy.Message}}</dd>
+</dl></div>
+
+<h2>Log{{if .Running}} <span class="muted" id="follow-status">following</span>{{end}}</h2>
+{{if .LogNote}}<div class="notice{{if .LogBad}} bad{{end}}">{{.LogNote}}</div>{{end}}
+{{if .Steps}}<div class="panel steps">{{range .Steps}}<a href="#{{.ID}}">{{.Name}}</a>{{end}}</div>{{end}}
+{{if .HasLog}}<pre id="log"{{if .Follow}} data-follow="/p/{{.Deploy.Project}}/deploys/{{.Deploy.ID}}/log" data-offset="{{.Offset}}" data-steps="{{len .Steps}}" data-limit="{{.Limit}}"{{end}}>{{range .Lines}}{{if .Step}}<a class="step" id="{{.ID}}" href="#{{.ID}}">{{.Text}}</a>{{else if .Warn}}<span class="warn">{{.Text}}</span>{{else}}{{.Text}}{{end}}
+{{end}}</pre>{{end}}
+{{end}}

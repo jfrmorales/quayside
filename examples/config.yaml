@@ -22,7 +22,10 @@ prune:
 # age identity used to decrypt sops files.
 age_key_file: ~/.config/sops/age/keys.txt
 
-# Webhook listener (v0.2). Put it behind a tunnel or a private network.
+# Listener of `quayside web` (the read-only dashboard), shared with the webhook
+# in v0.2. There is no authentication: bind it to loopback or a private
+# interface (a WireGuard address that is not up yet is fine on Linux).
+# Default when unset: 127.0.0.1:9180. `quayside web --listen` overrides it.
 listen:
   addr: 127.0.0.1:9180
 

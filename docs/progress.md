@@ -112,6 +112,22 @@
   `validate` and at deploy time (exit 3), instead of picking one in a fixed
   order.
 
+### Dashboard
+
+- `quayside web [--listen ADDR]`: read-only dashboard in the new `internal/web`
+  package. Overview with a recent-deploys feed, project page (config summary,
+  hold, rollback targets, paginated history, hint commands), deploy page with
+  step anchors and live follow of a running log, `/api/status`, `/healthz`.
+  Server-rendered, embedded assets, CSP without inline scripts, light and dark.
+- The listener binds with `IP_FREEBIND` on Linux, so a WireGuard address that
+  is not up yet at boot is not a problem. The mux is shared: v0.2 adds
+  `/hooks/` to it. No authentication by design.
+- Logs are served only through the path the store records, and only when it
+  resolves inside `state_dir/logs`; responses are capped at 5 MiB.
+- Added `examples/systemd/quayside-web.service` (user unit, hardened).
+- Decision: opening the store runs migrations, so the very first start on an
+  empty state dir creates the database. After that the dashboard never writes.
+
 ## Next
 
 - Migrate the remaining projects (hooks via `legacy_bash` next).
