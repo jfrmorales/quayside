@@ -16,6 +16,15 @@ import (
 // ("1", "true", "prod") would mask innocent text everywhere.
 const MinValueLen = 4
 
+// trivialValues are settings that often sit in an env file next to real
+// secrets. They are long enough to pass MinValueLen but reveal nothing, and
+// masking them hides ordinary log output.
+var trivialValues = map[string]bool{"true": true, "false": true, "null": true, "none": true}
+
+func maskable(v string) bool {
+	return len(v) >= MinValueLen && !trivialValues[strings.ToLower(v)]
+}
+
 // maxBinaryValueLen bounds what counts as "short text" for binary files.
 const maxBinaryValueLen = 4096
 
@@ -27,17 +36,17 @@ const maxBinaryValueLen = 4096
 //   - binary: the whole content (trimmed) if it is short valid text.
 //
 // A multi-line value also contributes each of its lines, since tools often
-// print them one at a time. Values shorter than MinValueLen bytes are
-// dropped. The result is deduplicated and sorted longest first.
+// print them one at a time. Values shorter than MinValueLen bytes, and
+// booleans and nulls, are dropped. The result is deduplicated and sorted longest first.
 func Values(format Format, plaintext []byte) []string {
 	set := map[string]struct{}{}
 	add := func(v string) {
-		if len(v) >= MinValueLen {
+		if maskable(v) {
 			set[v] = struct{}{}
 		}
 		if strings.Contains(v, "\n") {
 			for _, l := range strings.Split(v, "\n") {
-				if l = strings.TrimSpace(l); len(l) >= MinValueLen {
+				if l = strings.TrimSpace(l); maskable(l) {
 					set[l] = struct{}{}
 				}
 			}
