@@ -192,6 +192,13 @@ func (s *Store) SetLogPath(ctx context.Context, id int64, logPath string) error 
 	return err
 }
 
+// SetDeploySHA records the sha (and the one it replaces) once the deploy
+// knows them: the row is created before the sync that produces them.
+func (s *Store) SetDeploySHA(ctx context.Context, id int64, sha, prevSHA string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE deploys SET sha = ?, prev_sha = ? WHERE id = ?`, sha, prevSHA, id)
+	return err
+}
+
 // FinishDeploy sets the final result of a deploy.
 func (s *Store) FinishDeploy(ctx context.Context, id int64, result, failedStep, msg string) error {
 	if result == ResultRunning {

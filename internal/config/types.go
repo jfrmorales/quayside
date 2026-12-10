@@ -5,13 +5,16 @@ package config
 
 // Host is the host configuration, normally ~/.config/quayside/config.yaml.
 type Host struct {
-	StateDir         string                  `yaml:"state_dir"`
-	BuildConcurrency int                     `yaml:"build_concurrency"`
-	AgeKeyFile       string                  `yaml:"age_key_file"`
-	Listen           Listen                  `yaml:"listen"`
-	PollInterval     Duration                `yaml:"poll_interval"`
-	SecretSources    map[string]SecretSource `yaml:"secret_sources"`
-	Projects         map[string]Project      `yaml:"projects"`
+	StateDir         string `yaml:"state_dir"`
+	BuildConcurrency int    `yaml:"build_concurrency"`
+	// BuildxKeepStorage caps the buildx build cache kept by prune, in the
+	// syntax of `docker buildx prune --keep-storage` ("10GB", "500mb").
+	BuildxKeepStorage string                  `yaml:"buildx_keep_storage"`
+	AgeKeyFile        string                  `yaml:"age_key_file"`
+	Listen            Listen                  `yaml:"listen"`
+	PollInterval      Duration                `yaml:"poll_interval"`
+	SecretSources     map[string]SecretSource `yaml:"secret_sources"`
+	Projects          map[string]Project      `yaml:"projects"`
 }
 
 // Listen configures the webhook listener (v0.2).

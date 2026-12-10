@@ -2,9 +2,12 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/jfrmorales/quayside/internal/config"
 )
@@ -40,12 +43,18 @@ func main() {
 		os.Exit(exitFailed)
 	}
 	root := newRootCmd(env, os.Getenv)
-	os.Exit(run(root))
+	// SIGINT and SIGTERM cancel the context: a running deploy then stops
+	// gracefully and is recorded as aborted. SIGHUP and SIGPIPE are dealt
+	// with by the commands that must outlive their terminal.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := run(func() error { return root.ExecuteContext(ctx) })
+	stop()
+	os.Exit(code)
 }
 
 // run executes the command and maps its error to an exit code.
-func run(root interface{ Execute() error }) int {
-	err := root.Execute()
+func run(execute func() error) int {
+	err := execute()
 	if err == nil {
 		return 0
 	}

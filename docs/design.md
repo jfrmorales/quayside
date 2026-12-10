@@ -54,6 +54,7 @@ the same push. With the current chain such a change needs two pushes.
 ```yaml
 state_dir: ~/.local/state/quayside
 build_concurrency: 1            # global build lock (requirement 3)
+buildx_keep_storage: 10GB       # build cache cap kept by prune (default 10GB)
 
 age_key_file: ~/.config/sops/age/keys.txt
 
@@ -107,7 +108,7 @@ host config**, so a project repo cannot write files outside its own tree.
 ## Deploy pipeline
 
 ```
- 1. acquire project lock                    (flock, state_dir/locks/<p>)
+ 1. acquire project lock                    (flock, state_dir/locks/project.<p>)
  2. resolve branch                          host config, else ls-remote --symref; never guessed
  3. git fetch + reset --hard origin/<b>     ignored files (.env, data) survive;
                                             submodule update if .gitmodules exists
@@ -125,6 +126,13 @@ host config**, so a project repo cannot write files outside its own tree.
 14. prune                                   under the global build lock, see Housekeeping
 15. record result, report commit status (v0.3)
 ```
+
+Lock files live in `state_dir/locks/`: `project.<p>` per project,
+`build.N` for build slot N (`build_concurrency` slots; a build takes any free
+one) and `secrets.<s>` per central secrets source. The order is always project,
+then build or secrets, so there is no deadlock. A project in hold is rejected
+(exit code 3, recorded as `rejected`) right after the lock, before anything is
+fetched. An invalid `.quayside.yaml` is also a rejection.
 
 The sha being deployed is always the one that step 3 produced. A trigger
 never chooses it (see Triggers).
@@ -217,7 +225,9 @@ fetch brings.
 
 ## Rollback
 
-`quayside rollback <p>` lists the `:qs-<sha>` tags it can go back to.
+The tag suffix is the first 12 characters of the commit sha.
+`quayside rollback <p>` lists the `:qs-<sha>` tags it can go back to: those
+that exist for **every** built image of the project, newest first.
 `quayside rollback <p> <sha>` re-tags each built image `<image>:qs-<sha>` →
 `<image>:<compose tag>` and runs `compose up -d --no-build --pull never`.
 Without `--pull never`, a service with `pull_policy: always` would replace the
@@ -228,6 +238,10 @@ The project then goes into a **hold** state, which shows in `status`:
 
 - triggers are recorded but not deployed until `quayside release <p>`, and
 - `release` deploys the current head.
+
+A rollback is all or nothing: when one built image lacks its tag, nothing is
+re-tagged or restarted. The hold is set as soon as the first image is
+re-tagged, whatever the health gate then says.
 
 This fixes a trap in the current chain, where the next push silently undoes an
 emergency rollback.
@@ -281,6 +295,11 @@ The shim rebuilds the `C` array of `-f` arguments, which cannot be exported,
 so legacy hooks that call `docker compose "${C[@]}"` keep working unchanged.
 The phase function names map as `pre-deploy` → `pre_deploy`, and so on.
 
+The shim exits with code 87 when the file does not define the phase function
+(the `declare -F` test above), and quayside reads 87 as "hook not run". A
+legacy hook function that itself exits 87 is therefore also read as "not run".
+Pick another exit code for failures.
+
 Trust model, unchanged from today: hooks come from the project repo and run
 with the deploy user's rights. Being in the host config is what grants that
 trust.
@@ -301,7 +320,10 @@ turned off.
   `docker image prune` alone is not enough: under the containerd image store,
   images pinned by digest have no tag and never count as dangling.
 - It runs `docker buildx prune --keep-storage <cap>` for **every** builder
-  that `docker buildx ls` reports, not just `default`.
+  that `docker buildx ls` reports, not just `default`. The cap is
+  `buildx_keep_storage` in the host config, `10GB` by default.
+- A failure while pruning is logged but does not change the result of the
+  deploy that ran it.
 
 ## State and observability
 

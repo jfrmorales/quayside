@@ -57,9 +57,10 @@ func HostConfigPath(flag string, env Env, getenv func(string) string) string {
 // DefaultHost returns a Host with every default applied.
 func DefaultHost(env Env) Host {
 	return Host{
-		StateDir:         filepath.Join(env.Home, ".local", "state", "quayside"),
-		BuildConcurrency: 1,
-		PollInterval:     Duration(5 * time.Minute),
+		StateDir:          filepath.Join(env.Home, ".local", "state", "quayside"),
+		BuildConcurrency:  1,
+		BuildxKeepStorage: DefaultBuildxKeepStorage,
+		PollInterval:      Duration(5 * time.Minute),
 	}
 }
 
@@ -175,6 +176,10 @@ func (h *Host) expand(env Env) {
 		h.Projects[k] = p
 	}
 }
+
+// DefaultBuildxKeepStorage is the build cache cap used when the host config
+// does not set buildx_keep_storage.
+const DefaultBuildxKeepStorage = "10GB"
 
 // DefaultSecretMode is used when a secret has no mode.
 const DefaultSecretMode = "0600"

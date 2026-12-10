@@ -43,6 +43,10 @@ type Engine interface {
 	// RemoveImage removes an image by ID, forcing past extra tags. The caller
 	// is responsible for checking that no container uses it.
 	RemoveImage(ctx context.Context, id string) error
+	// RemoveTag removes one tag (`docker image rm <repo:tag>`, never forced).
+	// When other tags point at the image it only untags; when it was the last
+	// tag and the image is in use, docker refuses and an error is returned.
+	RemoveTag(ctx context.Context, ref string) error
 	// Builders returns the names of every buildx builder.
 	Builders(ctx context.Context) ([]string, error)
 	// BuildxPrune prunes the build cache of one builder down to keepStorage
@@ -211,6 +215,12 @@ func (c *CLI) ContainersUsingImages(ctx context.Context) (map[string]struct{}, e
 // RemoveImage implements Engine.
 func (c *CLI) RemoveImage(ctx context.Context, id string) error {
 	_, err := c.run(ctx, false, "image", "rm", "--force", id)
+	return err
+}
+
+// RemoveTag implements Engine.
+func (c *CLI) RemoveTag(ctx context.Context, ref string) error {
+	_, err := c.run(ctx, false, "image", "rm", ref)
 	return err
 }
 

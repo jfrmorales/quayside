@@ -185,3 +185,11 @@ func TestContainerState(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 }
+
+func TestRemoveTagNeverForces(t *testing.T) {
+	f := execx.NewFake(t, step("", "docker", "image", "rm", "app:qs-abc"))
+	if err := NewCLI(f).RemoveTag(ctx, "app:qs-abc"); err != nil {
+		t.Fatal(err)
+	}
+	f.AssertDone()
+}

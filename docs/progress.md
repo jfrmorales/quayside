@@ -33,7 +33,42 @@
   - Path checks (`dest`, `compose.dir`, `legacy_bash`) are lexical; symlinks
     inside the repo are not resolved yet.
 
+## 2026-12-10 (integration)
+
+- `internal/pipeline`: the 15 steps of the design behind injected interfaces
+  (git, compose factory, docker engine, decryptor, hook runner, store, clock).
+  `Deploy`, `Rollback`, `ListRollbackTargets`, `Release`, `UpToDate`, `Prune`
+  and `Secrets`. Each step logs a `==> step` line; failures record the failed
+  step; a cancelled context is recorded as `aborted`.
+- CLI wired for every v0.1 command; `serve` is still a stub. `ssh-dispatch`
+  accepts exactly one token equal to a configured project, otherwise exits 3
+  and appends to `state_dir/logs/ssh-dispatch.log`. Mutating commands clean up
+  stale `running` rows first.
+- Host config: `buildx_keep_storage` (default `10GB`, validated).
+- Changes in other packages: `docker.Engine.RemoveTag` (non-forced untag, so
+  retention never removes an image another tag or a container still uses),
+  `store.SetDeploySHA` (the row exists before the sync that yields the sha).
+- Tests: pipeline scenario table with fakes and a fake clock, a subprocess test
+  that a deploy survives a closed stdout (with a control run that dies of
+  SIGPIPE without `IgnoreHangup`), CLI tests for ssh-dispatch input.
+- Decisions where the design was silent:
+  - The unpinned third-party image warning applies only when the project has
+    no built images; with built images the qs tags are the rollback.
+  - A failed deploy records its sha as `current_sha` only once `up` has run
+    (the containers may have changed), never as `last_good_sha`.
+  - `rollback` works from the checked-out tree and does not sync, so the
+    compose files it reads are those of the working tree.
+  - Prune failures are logged and do not change a deploy's result.
+
 ## Next
+
+- Real-docker end-to-end run on an arm64 host (build tag `e2e`): name clash,
+  orphans, tagging and retention, rollback and release, prune.
+- v0.2: `serve` (webhook, poller, queue with coalescing, socket API).
+- Release binaries and the systemd unit.
+
+## Earlier plan (done or superseded)
+
 
 - `internal/gitops` (fetch, reset, branch resolution) and `internal/lock`
   behind interfaces with in-memory fakes.

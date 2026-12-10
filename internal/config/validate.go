@@ -13,6 +13,7 @@ import (
 var (
 	projectNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 	modeRe        = regexp.MustCompile(`^[0-7]{3,4}$`)
+	keepStorageRe = regexp.MustCompile(`(?i)^[0-9]+(\.[0-9]+)?([kmgt]i?b?|b)?$`)
 )
 
 // Validate checks the host config and returns every problem found. It expects
@@ -24,6 +25,9 @@ func (h *Host) Validate(env Env) Problems {
 	pathField(&ps, "age_key_file", h.AgeKeyFile, false)
 	if h.BuildConcurrency < 1 {
 		ps.add("build_concurrency", "must be >= 1, got %d", h.BuildConcurrency)
+	}
+	if !keepStorageRe.MatchString(h.BuildxKeepStorage) {
+		ps.add("buildx_keep_storage", "must be a size such as \"10GB\" or \"500mb\", got %q", h.BuildxKeepStorage)
 	}
 	if h.PollInterval.D() <= 0 {
 		ps.add("poll_interval", "must be a positive duration, got %s", h.PollInterval)

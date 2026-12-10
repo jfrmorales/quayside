@@ -81,6 +81,23 @@ func (f *Fake) RemoveImage(_ context.Context, id string) error {
 	return nil
 }
 
+// RemoveTag implements Engine. It drops ref from the RepoTags of its image;
+// the image itself stays.
+func (f *Fake) RemoveTag(_ context.Context, ref string) error {
+	if err := f.rec("untag", ref); err != nil {
+		return err
+	}
+	for i := range f.Images {
+		for j, t := range f.Images[i].RepoTags {
+			if t == ref {
+				f.Images[i].RepoTags = append(f.Images[i].RepoTags[:j:j], f.Images[i].RepoTags[j+1:]...)
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("No such image: %s", ref)
+}
+
 // Builders implements Engine.
 func (f *Fake) Builders(context.Context) ([]string, error) { return f.BuilderSet, f.Errs["builders"] }
 

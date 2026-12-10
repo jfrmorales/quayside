@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"io"
 
 	"github.com/jfrmorales/quayside/internal/config"
+	"github.com/jfrmorales/quayside/internal/pipeline"
 	"github.com/spf13/cobra"
 )
 
@@ -11,10 +14,22 @@ type app struct {
 	env        config.Env
 	getenv     func(string) string
 	configFlag string
+
+	// runDeploy runs one deploy of a project; tests replace it.
+	runDeploy func(ctx context.Context, out io.Writer, host *config.Host, req pipeline.Request, force bool) (pipeline.Outcome, error)
+}
+
+func newApp(env config.Env, getenv func(string) string) *app {
+	a := &app{env: env, getenv: getenv}
+	a.runDeploy = a.realDeploy
+	return a
 }
 
 func newRootCmd(env config.Env, getenv func(string) string) *cobra.Command {
-	a := &app{env: env, getenv: getenv}
+	return newApp(env, getenv).rootCmd()
+}
+
+func (a *app) rootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "quayside",
 		Short:         "GitOps deployments of plain docker compose on a single host",
@@ -28,15 +43,15 @@ func newRootCmd(env config.Env, getenv func(string) string) *cobra.Command {
 		a.validateCmd(),
 		versionCmd(),
 		stub("serve", "Run the daemon: webhook listener, poller, queue, workers (v0.2)"),
-		stub("deploy <project>", "Run a deploy"),
-		stub("rollback <project> [<sha>]", "Roll back to a previous deploy"),
-		stub("status [<project>]", "Show what runs where, from which commit, last result"),
-		stub("history <project>", "List the deploys of a project"),
-		stub("logs <project> [<id>]", "Show the log of a deploy (default: latest)"),
-		stub("secrets [<project>]", "Decrypt secrets only, never deploy"),
-		stub("prune", "Remove unused images and build cache"),
-		stub("ssh-dispatch", "Forced-command entry point for the CI SSH key"),
-		stub("release <project>", "Leave the hold state after a rollback and deploy the head"),
+		a.deployCmd(),
+		a.rollbackCmd(),
+		a.statusCmd(),
+		a.historyCmd(),
+		a.logsCmd(),
+		a.secretsCmd(),
+		a.pruneCmd(),
+		a.sshDispatchCmd(),
+		a.releaseCmd(),
 	)
 	return root
 }

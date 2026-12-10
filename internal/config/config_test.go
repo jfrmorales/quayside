@@ -85,6 +85,9 @@ func TestHostDefaults(t *testing.T) {
 			if h.BuildConcurrency != 1 {
 				t.Errorf("build_concurrency = %d", h.BuildConcurrency)
 			}
+			if h.BuildxKeepStorage != "10GB" {
+				t.Errorf("buildx_keep_storage = %q", h.BuildxKeepStorage)
+			}
 			if h.PollInterval.D() != 5*time.Minute {
 				t.Errorf("poll_interval = %s", h.PollInterval)
 			}
@@ -156,6 +159,9 @@ func TestHostProblems(t *testing.T) {
 		{"branch with space", proj("    branch: \"a b\"\n"), testEnv, []string{"projects.shop.branch"}, "invalid branch"},
 		{"build concurrency zero", "build_concurrency: 0\n", testEnv, []string{"build_concurrency"}, ">= 1"},
 		{"build concurrency negative", "build_concurrency: -1\n", testEnv, []string{"build_concurrency"}, ">= 1"},
+		{"keep storage default ok", "buildx_keep_storage: 500mb\n", testEnv, nil, ""},
+		{"keep storage garbage", "buildx_keep_storage: lots\n", testEnv, []string{"buildx_keep_storage"}, "size"},
+		{"keep storage empty", "buildx_keep_storage: \"\"\n", testEnv, []string{"buildx_keep_storage"}, "size"},
 		{"poll interval zero", "poll_interval: 0s\n", testEnv, []string{"poll_interval"}, "positive"},
 		{"poll interval negative", "poll_interval: -5m\n", testEnv, []string{"poll_interval"}, "positive"},
 		{"poll interval garbage", "poll_interval: soon\n", testEnv, []string{"line 1"}, "invalid duration"},

@@ -49,16 +49,10 @@ func TestVersion(t *testing.T) {
 	}
 }
 
-func TestStubsNotImplemented(t *testing.T) {
-	for _, args := range [][]string{
-		{"serve"}, {"deploy", "shop"}, {"deploy", "shop", "--force"}, {"rollback", "shop", "abc"},
-		{"status"}, {"history", "shop"}, {"logs", "shop"}, {"secrets", "--check", "--all"},
-		{"prune", "--dry-run"}, {"ssh-dispatch"}, {"release", "shop"},
-	} {
-		_, stderr, code := execute(t, testEnv("/h"), nil, args...)
-		if code != 1 || !strings.Contains(stderr, "not implemented yet") {
-			t.Errorf("%v: code=%d stderr=%q", args, code, stderr)
-		}
+func TestServeNotImplemented(t *testing.T) {
+	_, stderr, code := execute(t, testEnv("/h"), nil, "serve")
+	if code != 1 || !strings.Contains(stderr, "not implemented yet") {
+		t.Errorf("code=%d stderr=%q", code, stderr)
 	}
 }
 
