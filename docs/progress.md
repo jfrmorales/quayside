@@ -154,6 +154,11 @@
   deploy log showed `prune.images: ***`, most likely because the project's
   `.env` has a value such as `false`. Booleans and nulls are no longer masked.
 
+### Fourth project
+
+- A fourth project, again with one secret and no hooks, moved over. Its deploy
+  log confirms the masking fix on the production host.
+
 ## Next
 
 - Migrate the remaining projects (hooks via `legacy_bash` next).
