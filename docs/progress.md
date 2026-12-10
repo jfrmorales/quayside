@@ -128,6 +128,24 @@
 - Decision: opening the store runs migrations, so the very first start on an
   empty state dir creates the database. After that the dashboard never writes.
 
+### Dashboard in production
+
+- `quayside web` runs on the production host as a systemd user unit, bound to
+  the WireGuard address only, with no authentication by design. A firewall
+  rule allows its port on the VPN interface and nowhere else.
+- The installer had bugs, found in review and fixed:
+  - `install -d -m 700` on an existing directory changes its mode. It had
+    tightened the old chain's log directories from 775 to 700; they were
+    restored by hand.
+  - Lock links were created for every log directory instead of only for the
+    deployable projects.
+  - The new binary was installed before it was validated against the config.
+  - The service was declared healthy on `is-active` alone. Waiting for
+    `/healthz` instead then caught a crash loop.
+- The crash loop came from hardening that a `--user` unit cannot apply
+  (`ProtectKernel*`, `ProtectControlGroups`): the service exited with
+  status=218/CAPABILITIES. Those settings are now out of the example unit.
+
 ## Next
 
 - Migrate the remaining projects (hooks via `legacy_bash` next).
