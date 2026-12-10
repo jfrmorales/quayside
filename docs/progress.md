@@ -83,9 +83,18 @@
   The e2e run turns both off, so it never touches other images or build
   caches on the host.
 
+### First production project
+
+- quayside now deploys its first real project on the production host. It runs
+  next to the old deploy chain: the old SSH dispatcher hands over only the
+  projects that have been migrated. quayside's lock files are symlinks to the
+  old chain's lock files, so a deploy from one chain waits for the other. The
+  exclusion was checked with flock on the shared file. Pruning stays with the
+  old chain for now, and the old prune script keeps the `:qs-*` tags.
+
 ## Next
 
-- Migrate the first real project by making `ssh-dispatch` the
-  forced-command of the CI key.
+- Migrate the remaining projects, starting with one that has sops secrets.
+- Release binaries, so that hosts do not need a local cross-build.
 - v0.2: daemon, webhook, poller and queue with coalescing, socket API.
 - Release binaries and the systemd unit.
