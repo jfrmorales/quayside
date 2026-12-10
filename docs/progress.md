@@ -146,9 +146,20 @@
   (`ProtectKernel*`, `ProtectControlGroups`): the service exited with
   status=218/CAPABILITIES. Those settings are now out of the example unit.
 
+### Third project
+
+- A third production project, with one sops secret and no hooks, moved over
+  without changes to quayside.
+- Bug found, not fixed yet: secret masking also hides trivial values. The
+  deploy log showed `prune.images: ***`, most likely because the project's
+  `.env` has a value such as `false`.
+
 ## Next
 
 - Migrate the remaining projects (hooks via `legacy_bash` next).
+- Do not mask trivial secret values (booleans, very short strings).
+- A project whose secret must be owned by another uid cannot be migrated while
+  quayside runs unprivileged.
 - v0.2: daemon, webhook, poller and queue with coalescing, socket API.
 - Release binaries and the systemd unit, so that hosts do not need a local
   cross-build.
