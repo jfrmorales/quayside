@@ -108,7 +108,7 @@ func (s *Server) configSummary(proj config.Project) configView {
 
 func (s *Server) project(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("project")
-	proj, ok := s.o.Host.Projects[name]
+	proj, ok := s.host().Projects[name]
 	if !ok {
 		s.errorPage(w, http.StatusNotFound, "Unknown project.")
 		return
@@ -165,7 +165,7 @@ func (s *Server) project(w http.ResponseWriter, r *http.Request) {
 // the 404 itself and returns nil when there is nothing to show.
 func (s *Server) lookupDeploy(w http.ResponseWriter, r *http.Request) *store.Deploy {
 	name := r.PathValue("project")
-	if _, ok := s.o.Host.Projects[name]; !ok {
+	if _, ok := s.host().Projects[name]; !ok {
 		s.errorPage(w, http.StatusNotFound, "Unknown project.")
 		return nil
 	}
@@ -202,7 +202,7 @@ func (s *Server) safeLogPath(recorded string) (string, error) {
 	if !filepath.IsAbs(recorded) {
 		return "", errLogRefused
 	}
-	root, err := filepath.EvalSymlinks(filepath.Join(s.o.Host.StateDir, "logs"))
+	root, err := filepath.EvalSymlinks(filepath.Join(s.host().StateDir, "logs"))
 	if err != nil {
 		return "", err
 	}

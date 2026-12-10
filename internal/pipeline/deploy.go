@@ -69,6 +69,32 @@ func Deploy(ctx context.Context, d Deps, req Request) (Outcome, error) {
 	return s.deploy(ctx), nil
 }
 
+// MessageUpToDate is the Outcome message of a deploy that DeployIfNeeded
+// skipped because nothing changed.
+const MessageUpToDate = "up to date"
+
+// DeployIfNeeded runs Deploy unless force is false and the remote head is
+// already deployed with a good result (see UpToDate). A skipped deploy has
+// no store row and no log: its Outcome is succeeded with MessageUpToDate. When
+// the remote cannot be asked, it deploys anyway.
+func DeployIfNeeded(ctx context.Context, d Deps, req Request, force bool) (Outcome, error) {
+	if _, ok := d.Host.Projects[req.Project]; ok && !force {
+		sha, upToDate, err := UpToDate(ctx, d, req.Project)
+		switch {
+		case err != nil:
+			if d.Stdout != nil {
+				fmt.Fprintf(d.Stdout, "cannot check the remote head (%v); deploying anyway\n", err)
+			}
+		case upToDate:
+			if d.Stdout != nil {
+				fmt.Fprintf(d.Stdout, "%s is up to date at %.12s; use --force to redeploy it\n", req.Project, sha)
+			}
+			return Outcome{Project: req.Project, SHA: sha, Result: store.ResultSucceeded, Message: MessageUpToDate}, nil
+		}
+	}
+	return Deploy(ctx, d, req)
+}
+
 func (s *session) deploy(ctx context.Context) Outcome {
 	d, proj := s.d, s.proj
 

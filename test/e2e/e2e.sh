@@ -5,7 +5,9 @@
 # working clone for commits and the deploy tree quayside manages), then runs
 # the v0.1 commands through the scenarios that matter: first deploy, no-op
 # redeploy, update, failed health gate, rollback + hold, release, secret drift,
-# a container_name clash and ssh-dispatch input validation.
+# a container_name clash and ssh-dispatch input validation. Then the v0.2
+# daemon: CLI deploys through its socket, a signed webhook, a forged one, the
+# poller and a clean stop.
 #
 # Everything it creates is named qs-e2e-* and removed at the end. Pruning is
 # turned off in the generated host config, so it never touches other images
@@ -18,7 +20,8 @@
 #   test/e2e/e2e.sh [scratch-dir]
 #
 # QS_SECRET must be a sops dotenv file encrypted for QS_AGE_KEY that defines
-# GREETING and API_TOKEN. Requires docker (with compose v2) and git.
+# GREETING and API_TOKEN. Requires docker (with compose v2), git, curl and
+# openssl. QS_PORT (default 19181) is the daemon's HTTP port on 127.0.0.1.
 set -Eeuo pipefail
 
 : "${QS_BIN:?set QS_BIN to the quayside binary}"
@@ -36,6 +39,9 @@ WORK=$ROOT/work
 DEPLOY=$ROOT/deploy/shop
 STATE=$ROOT/state
 CFG=$ROOT/config.yaml
+PORT=${QS_PORT:-19181}
+HOOK_SECRET=$ROOT/hook.secret
+DAEMON_PID=
 CONTAINER=qs-e2e-web
 IMAGE=qs-e2e-web
 
@@ -47,6 +53,7 @@ step() { printf '\n== %s\n' "$*"; }
 
 cleanup() {
 	step "cleanup"
+	if [ -n "$DAEMON_PID" ]; then kill "$DAEMON_PID" 2>/dev/null || true; wait "$DAEMON_PID" 2>/dev/null || true; fi
 	if [ -d "$DEPLOY" ]; then
 		(cd "$DEPLOY" && docker compose down --remove-orphans >/dev/null 2>&1) || true
 	fi
@@ -130,11 +137,14 @@ EOF
 chmod +x "$WORK"/.quayside/hooks/*
 printf '.env\n' >"$WORK/.gitignore"
 commit 1
+openssl rand -hex 24 >"$HOOK_SECRET"
+chmod 600 "$HOOK_SECRET"
 mkdir -p "$(dirname "$DEPLOY")"
 git clone -q "$REMOTE" "$DEPLOY" 2>/dev/null
 cat >"$CFG" <<EOF
 state_dir: $STATE
 age_key_file: $QS_AGE_KEY
+poll_interval: 2s
 prune:
   images: false
   buildx: false
@@ -142,6 +152,7 @@ projects:
   shop:
     repo: $REMOTE
     path: $DEPLOY
+    webhook_secret_file: $HOOK_SECRET
     secrets:
       - source: repo
         file: secrets/app.env.sops
@@ -243,6 +254,91 @@ QS_TAIL=3 qs status
 expect_rc 0 "status"
 QS_TAIL=12 qs history shop
 expect_rc 0 "history"
+
+start_daemon() { # start_daemon [serve flags...]
+	"$QS_BIN" --config "$CFG" serve --listen "127.0.0.1:$PORT" --grace 2m "$@" >>"$ROOT/daemon.log" 2>&1 &
+	DAEMON_PID=$!
+	for _ in $(seq 100); do
+		[ -S "$STATE/quayside.sock" ] && curl -fsS "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1 && return 0
+		sleep 0.1
+	done
+	ko "daemon did not come up"; tail -5 "$ROOT/daemon.log"; return 1
+}
+stop_daemon() {
+	kill -TERM "$DAEMON_PID"
+	set +e
+	wait "$DAEMON_PID"
+	rc=$?
+	set -e
+	DAEMON_PID=
+}
+wait_served() { # wait_served <text> <seconds>
+	for _ in $(seq "$2"); do
+		[[ "$(served)" == "$1" ]] && return 0
+		sleep 1
+	done
+	return 1
+}
+wait_finished() { # the latest deploy is no longer running
+	for _ in $(seq 120); do
+		[ "$("$QS_BIN" --config "$CFG" history shop -n 1 | awk 'NR == 2 {print $6}')" != running ] && return 0
+		sleep 1
+	done
+	return 1
+}
+last_trigger() { "$QS_BIN" --config "$CFG" history shop -n 1 | awk 'NR == 2 {print $3}'; }
+webhook() { # webhook <body> <secret> -> prints the HTTP status
+	local sig
+	sig=$(printf '%s' "$1" | openssl dgst -sha256 -hmac "$2" -r | cut -d' ' -f1)
+	curl -s -o "$ROOT/hook.out" -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/hooks/shop" \
+		-H 'Content-Type: application/json' -H 'X-Forgejo-Event: push' \
+		-H "X-Forgejo-Signature: $sig" --data-binary "$1"
+}
+
+step "12. daemon: CLI deploys go through the socket"
+start_daemon --no-poll
+qs deploy shop
+expect_rc 0 "deploy through the daemon"
+grep -qi 'up to date' "$ROOT/last.out" && ok "the daemon reports up to date" || ko "no 'up to date' from the daemon"
+QS_TAIL=2 qs deploy --force shop
+expect_rc 0 "forced deploy through the daemon"
+grep -q '==> result: succeeded' "$ROOT/last.out" && ok "the CLI follows the deploy log" || ko "no followed log in the CLI output"
+grep -q 'deploy shop (manual)' "$ROOT/daemon.log" && ok "the daemon ran it" || ko "the daemon log does not show the deploy"
+
+step "13. daemon: webhook"
+commit 6
+V6=$(sha_of)
+BODY=$(printf '{"ref":"refs/heads/main","after":"%s"}' "$V6")
+code=$(webhook "$BODY" "wrong-secret")
+[ "$code" = 401 ] && ok "a forged webhook is refused (401)" || ko "forged webhook: HTTP $code"
+[[ "$(served)" == "version 5" ]] && ok "still serves version 5" || ko "serves: $(served)"
+code=$(webhook '{"ref":"refs/heads/other","after":"x"}' "$(cat "$HOOK_SECRET")")
+[ "$code" = 202 ] && grep -q ignored "$ROOT/hook.out" && ok "a push to another branch is ignored" || ko "other branch: HTTP $code $(cat "$ROOT/hook.out")"
+code=$(webhook "$BODY" "$(cat "$HOOK_SECRET")")
+[ "$code" = 202 ] && ok "a signed webhook is accepted (202)" || ko "signed webhook: HTTP $code $(cat "$ROOT/hook.out")"
+wait_served "version 6" 120 && ok "serves version 6" || ko "serves: $(served)"
+wait_finished || ko "the webhook deploy did not finish"
+[ "$(last_trigger)" = webhook ] && ok "recorded as a webhook deploy" || ko "last trigger: $(last_trigger)"
+has_tag "$V6" && ok "tagged :qs-${V6:0:12}" || ko "no :qs tag for v6"
+
+step "14. daemon: clean stop"
+stop_daemon
+expect_rc 0 "SIGTERM stops the daemon"
+[ ! -e "$STATE/quayside.sock" ] && ok "socket removed" || ko "socket left behind"
+qs deploy shop
+expect_rc 0 "without a daemon the CLI deploys by itself"
+
+step "15. daemon: the poller"
+start_daemon
+commit 7
+wait_served "version 7" 120 && ok "the poller deployed version 7" || ko "serves: $(served)"
+wait_finished || ko "the poll deploy did not finish"
+[ "$(last_trigger)" = poll ] && ok "recorded as a poll deploy" || ko "last trigger: $(last_trigger)"
+sleep 5
+n=$("$QS_BIN" --config "$CFG" history shop -n 0 | grep -c ' poll ' || true)
+[ "$n" = 1 ] && ok "the poller does not redeploy an unchanged head" || ko "$n poll deploys, want 1"
+stop_daemon
+expect_rc 0 "stop"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ]

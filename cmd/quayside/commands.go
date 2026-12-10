@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"github.com/jfrmorales/quayside/internal/config"
 	"github.com/jfrmorales/quayside/internal/deploylog"
 	"github.com/jfrmorales/quayside/internal/pipeline"
+	"github.com/jfrmorales/quayside/internal/server"
 	"github.com/jfrmorales/quayside/internal/store"
 	"github.com/spf13/cobra"
 )
@@ -158,7 +160,10 @@ func (a *app) statusCmd() *cobra.Command {
 				}
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", n, cur, good, hold, res, at)
 			}
-			return tw.Flush()
+			if err := tw.Flush(); err != nil {
+				return err
+			}
+			return printQueue(c.Context(), c.OutOrStdout(), host, names)
 		},
 	}
 }
@@ -382,6 +387,40 @@ func selectProjects(host *config.Host, args []string) ([]string, error) {
 	}
 	sort.Strings(names)
 	return names, nil
+}
+
+// printQueue shows the daemon's running and pending deploys of the given
+// projects. Without a daemon it prints nothing.
+func printQueue(ctx context.Context, out io.Writer, host *config.Host, names []string) error {
+	cl := server.Client{Path: server.SocketPath(host.StateDir)}
+	es, err := cl.Queue(ctx)
+	if errors.Is(err, server.ErrNoDaemon) {
+		return nil
+	}
+	if err != nil {
+		fmt.Fprintf(out, "\ndaemon: cannot read the queue: %v\n", err)
+		return nil
+	}
+	want := map[string]bool{}
+	for _, n := range names {
+		want[n] = true
+	}
+	var rows []server.Entry
+	for _, e := range es {
+		if want[e.Project] {
+			rows = append(rows, e)
+		}
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	fmt.Fprintln(out)
+	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "QUEUE\tSTATE\tTRIGGER\tSHA\tSINCE")
+	for _, e := range rows {
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", e.Project, e.State, e.Trigger, orDash(short12(e.SHA)), when(e.QueuedAt))
+	}
+	return tw.Flush()
 }
 
 func short12(s string) string {

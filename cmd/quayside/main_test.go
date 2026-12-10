@@ -49,13 +49,6 @@ func TestVersion(t *testing.T) {
 	}
 }
 
-func TestServeNotImplemented(t *testing.T) {
-	_, stderr, code := execute(t, testEnv("/h"), nil, "serve")
-	if code != 1 || !strings.Contains(stderr, "not implemented yet") {
-		t.Errorf("code=%d stderr=%q", code, stderr)
-	}
-}
-
 func TestValidateOK(t *testing.T) {
 	home := t.TempDir()
 	proj := filepath.Join(home, "shop")

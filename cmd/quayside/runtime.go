@@ -18,6 +18,7 @@ import (
 	"github.com/jfrmorales/quayside/internal/lock"
 	"github.com/jfrmorales/quayside/internal/pipeline"
 	"github.com/jfrmorales/quayside/internal/secrets"
+	"github.com/jfrmorales/quayside/internal/server"
 	"github.com/jfrmorales/quayside/internal/store"
 )
 
@@ -62,8 +63,14 @@ func openDeps(ctx context.Context, host *config.Host, out io.Writer) (pipeline.D
 	if err != nil {
 		return pipeline.Deps{}, nil, fmt.Errorf("open state: %w", err)
 	}
+	d := wireDeps(host, st, out)
+	return d, func() { st.Close() }, nil
+}
+
+// wireDeps connects the pipeline to the real git, compose, docker and sops.
+func wireDeps(host *config.Host, st *store.Store, out io.Writer) pipeline.Deps {
 	run := execx.Exec{}
-	d := pipeline.Deps{
+	return pipeline.Deps{
 		Host: host,
 		Git:  gitops.New(),
 		Compose: func(s pipeline.ComposeSpec) compose.Compose {
@@ -75,7 +82,6 @@ func openDeps(ctx context.Context, host *config.Host, out io.Writer) (pipeline.D
 		Clock:     pipeline.RealClock{},
 		Stdout:    out,
 	}
-	return d, func() { st.Close() }, nil
 }
 
 // abortStale marks the runs that died halfway as aborted: a row in running
@@ -111,24 +117,21 @@ func (a *app) mutating(ctx context.Context, host *config.Host, out, errOut io.Wr
 	return d, closeFn, nil
 }
 
-// realDeploy is the default runDeploy.
+// realDeploy is the default runDeploy. With a daemon running, the deploy
+// joins its queue; without one, it runs in this process under the same file
+// locks.
 func (a *app) realDeploy(ctx context.Context, out io.Writer, host *config.Host, req pipeline.Request, force bool) (pipeline.Outcome, error) {
+	cl := server.Client{Path: server.SocketPath(host.StateDir)}
+	o, err := cl.Deploy(ctx, server.DeployRequest{Project: req.Project, Trigger: req.Trigger, Force: force}, out)
+	if !errors.Is(err, server.ErrNoDaemon) {
+		return o, err
+	}
 	d, closeFn, err := a.mutating(ctx, host, out, os.Stderr)
 	if err != nil {
 		return pipeline.Outcome{}, err
 	}
 	defer closeFn()
-	if _, ok := host.Projects[req.Project]; ok && !force {
-		sha, upToDate, err := pipeline.UpToDate(ctx, d, req.Project)
-		switch {
-		case err != nil:
-			fmt.Fprintf(out, "cannot check the remote head (%v); deploying anyway\n", err)
-		case upToDate:
-			fmt.Fprintf(out, "%s is up to date at %.12s; use --force to redeploy it\n", req.Project, sha)
-			return pipeline.Outcome{Project: req.Project, SHA: sha, Result: store.ResultSucceeded, Message: "up to date"}, nil
-		}
-	}
-	return pipeline.Deploy(ctx, d, req)
+	return pipeline.DeployIfNeeded(ctx, d, req, force)
 }
 
 // outcomeError turns an Outcome into the command's exit status. The deploy

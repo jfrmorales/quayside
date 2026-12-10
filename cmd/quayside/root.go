@@ -42,7 +42,8 @@ func (a *app) rootCmd() *cobra.Command {
 	root.AddCommand(
 		a.validateCmd(),
 		versionCmd(),
-		stub("serve", "Run the daemon: webhook listener, poller, queue, workers (v0.2)"),
+		a.serveCmd(),
+		a.reloadCmd(),
 		a.deployCmd(),
 		a.rollbackCmd(),
 		a.statusCmd(),
@@ -55,21 +56,6 @@ func (a *app) rootCmd() *cobra.Command {
 		a.webCmd(),
 	)
 	return root
-}
-
-// stub builds a command that exists in the CLI shape but is not implemented
-// yet. It accepts any arguments and flags so that the error is always the same.
-func stub(use, short string) *cobra.Command {
-	cmd := &cobra.Command{
-		Use:                use,
-		Short:              short,
-		Args:               cobra.ArbitraryArgs,
-		FParseErrWhitelist: cobra.FParseErrWhitelist{UnknownFlags: true},
-		RunE: func(c *cobra.Command, _ []string) error {
-			return &exitError{code: exitFailed, err: fmt.Errorf("%s: not implemented yet", c.Name())}
-		},
-	}
-	return cmd
 }
 
 func versionCmd() *cobra.Command {

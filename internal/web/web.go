@@ -48,8 +48,11 @@ var _ Store = (*store.Store)(nil)
 
 // Options configure a Server.
 type Options struct {
-	Host  *config.Host
-	Store Store
+	Host *config.Host
+	// HostFunc, when set, is called on every request instead of reading Host,
+	// so that the daemon can swap the host config on reload.
+	HostFunc func() *config.Host
+	Store    Store
 	// Targets lists the rollback targets of a project. It may be slow (it
 	// asks docker); nil disables the section.
 	Targets func(ctx context.Context, project string) ([]pipeline.Target, error)
@@ -141,9 +144,17 @@ func readOnly(next http.Handler) http.Handler {
 	})
 }
 
+func (s *Server) host() *config.Host {
+	if s.o.HostFunc != nil {
+		return s.o.HostFunc()
+	}
+	return s.o.Host
+}
+
 func (s *Server) projectNames() []string {
-	names := make([]string, 0, len(s.o.Host.Projects))
-	for n := range s.o.Host.Projects {
+	h := s.host()
+	names := make([]string, 0, len(h.Projects))
+	for n := range h.Projects {
 		names = append(names, n)
 	}
 	sort.Strings(names)

@@ -23,7 +23,7 @@ type base struct {
 func (s *Server) base(refresh bool) base {
 	return base{
 		Version:    s.o.Version,
-		StateDir:   s.o.Host.StateDir,
+		StateDir:   s.host().StateDir,
 		ConfigPath: s.o.ConfigPath,
 		Now:        s.o.Now(),
 		Refresh:    refresh,
@@ -51,7 +51,7 @@ func (s *Server) parseTemplates() (map[string]*template.Template, error) {
 		"add": func(a, b int) int { return a + b },
 		"sub": func(a, b int) int { return a - b },
 		"isProject": func(name string) bool {
-			_, ok := s.o.Host.Projects[name]
+			_, ok := s.host().Projects[name]
 			return ok
 		},
 	}

@@ -22,14 +22,16 @@ prune:
 # age identity used to decrypt sops files.
 age_key_file: ~/.config/sops/age/keys.txt
 
-# Listener of `quayside web` (the read-only dashboard), shared with the webhook
-# in v0.2. There is no authentication: bind it to loopback or a private
-# interface (a WireGuard address that is not up yet is fine on Linux).
-# Default when unset: 127.0.0.1:9180. `quayside web --listen` overrides it.
+# Listener of `quayside serve` (dashboard and POST /hooks/<project>) and of
+# `quayside web`. The dashboard has no authentication: bind it to loopback or a
+# private interface the forge can reach (a WireGuard address that is not up yet
+# is fine on Linux). Default when unset: 127.0.0.1:9180. --listen overrides it.
 listen:
   addr: 127.0.0.1:9180
 
-# How often the poller checks each remote for new commits (v0.2).
+# How often the daemon's poller checks each remote for new commits. It is the
+# safety net for lost webhooks, and the only trigger on a host the forge
+# cannot reach.
 poll_interval: 5m
 
 # Separate repositories that hold encrypted secrets.
@@ -44,6 +46,7 @@ projects:
     repo: git@forge.example:me/shop.git
     path: ~/repositories/shop        # working tree; compose runs here, in place
     # branch: release                # default: the remote's HEAD
+    # HMAC secret of POST /hooks/shop; leave it out to disable the webhook.
     webhook_secret_file: ~/.config/quayside/hooks/shop.secret
     secrets:
       - source: central              # "repo" or a key of secret_sources

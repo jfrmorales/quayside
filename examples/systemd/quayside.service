@@ -1,0 +1,48 @@
+# The quayside daemon (webhook, poller, deploy queue and dashboard) as a
+# systemd --user service. It replaces quayside-web.service: do not run both,
+# they would share the listen address.
+#
+#   cp quayside.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user disable --now quayside-web    # if it was installed
+#   systemctl --user enable --now quayside
+#   loginctl enable-linger "$USER"      # keep it running without a login session
+#
+#   systemctl --user reload quayside    # reread the host config (SIGHUP)
+#
+# The listen address comes from listen.addr in ~/.config/quayside/config.yaml
+# (or add --listen to ExecStart). It serves the dashboard, which has no
+# authentication, and POST /hooks/<project>, which checks an HMAC. Bind it to
+# loopback or to a private interface the forge can reach. An address that does
+# not exist yet at boot, such as a WireGuard IP, is fine (IP_FREEBIND).
+[Unit]
+Description=quayside daemon (GitOps deploys of docker compose)
+Documentation=https://github.com/jfrmorales/quayside
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/quayside serve --grace 10m
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+
+# A stop lets running deploys finish. Only the daemon gets SIGTERM (mixed):
+# with the default KillMode the git, compose and hook processes of a running
+# deploy would be killed at once. TimeoutStopSec must be longer than --grace;
+# after it everything left gets SIGKILL.
+KillMode=mixed
+TimeoutStopSec=11min
+
+# Deploys write the project working trees (anywhere under the home), run git
+# over SSH, talk to the docker socket and run the projects' hooks, so the
+# sandbox stays light. ProtectSystem=full keeps /usr, /boot and /etc
+# read-only and leaves the home writable. Kernel and cgroup protections are
+# left out: in a --user unit they fail with status=218/CAPABILITIES.
+NoNewPrivileges=yes
+ProtectSystem=full
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=default.target

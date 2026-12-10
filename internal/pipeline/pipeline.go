@@ -107,6 +107,10 @@ type Deps struct {
 	Stdout io.Writer
 	// PollInterval is the health gate period; DefaultPollInterval when 0.
 	PollInterval time.Duration
+	// OnStart, when set, is called once a run has its store row and its log
+	// file, before any step. The daemon uses it to tell a waiting client
+	// which deploy to follow.
+	OnStart func(deployID int64, logPath string)
 }
 
 func (d Deps) withDefaults() Deps {
@@ -239,6 +243,9 @@ func (d Deps) begin(ctx context.Context, project, trigger string) (*session, *Ou
 	s := &session{d: d, ctx: ctx, project: project, proj: proj, id: id, log: lg, lk: lk}
 	s.out = redact.NewWriter(lg)
 	s.logf("quayside deploy #%d of %s (%s)", id, project, trigger)
+	if d.OnStart != nil {
+		d.OnStart(id, lg.Path())
+	}
 	return s, nil, nil
 }
 
