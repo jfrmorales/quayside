@@ -3,7 +3,9 @@
 package secrets
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -43,6 +45,41 @@ func FormatForPath(path string) Format {
 	return FormatBinary
 }
 
+// StoredFormat detects how a sops file is stored from its encrypted content,
+// not from its name. The name is unreliable: the sops CLI picks the format
+// from the last extension, so `sops encrypt .env > .env.sops` and
+// `sops encrypt --input-type binary` both produce a binary-format file (a JSON
+// object with exactly the keys "data" and "sops") whose name ends in ".env.sops",
+// while a dotenv-format file can carry the same name.
+//
+//   - a JSON object with only "data" and "sops": binary
+//   - any other JSON object: json
+//   - KEY=VALUE lines that include sops_* metadata keys: dotenv
+//   - anything else: yaml
+//
+// A json-format file whose only key is "data" is indistinguishable from the
+// binary format and is read as binary.
+func StoredFormat(enc []byte) Format {
+	trimmed := bytes.TrimSpace(enc)
+	if len(trimmed) > 0 && trimmed[0] == '{' {
+		var obj map[string]json.RawMessage
+		if json.Unmarshal(trimmed, &obj) == nil {
+			_, hasData := obj["data"]
+			_, hasSops := obj["sops"]
+			if len(obj) == 2 && hasData && hasSops {
+				return FormatBinary
+			}
+			return FormatJSON
+		}
+	}
+	for _, line := range strings.Split(string(enc), "\n") {
+		if strings.HasPrefix(line, "sops_") && strings.Contains(line, "=") {
+			return FormatDotenv
+		}
+	}
+	return FormatYAML
+}
+
 // SopsDecryptor decrypts with the sops library and an age identity file.
 type SopsDecryptor struct{}
 
@@ -70,7 +107,11 @@ func (*SopsDecryptor) Decrypt(ctx context.Context, path string) ([]byte, error) 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	out, err := decrypt.File(path, string(FormatForPath(path)))
+	enc, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("decrypt %s: %w", path, err)
+	}
+	out, err := decrypt.Data(enc, string(StoredFormat(enc)))
 	if err != nil {
 		// sops errors describe keys and files, never plaintext.
 		return nil, fmt.Errorf("decrypt %s: %w", path, err)

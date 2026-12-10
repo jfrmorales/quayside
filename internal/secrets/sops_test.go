@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"filippo.io/age"
@@ -50,6 +52,21 @@ func encryptWithSops(t *testing.T, format formats.Format, plaintext []byte, reci
 	return out
 }
 
+func TestStoredFormat(t *testing.T) {
+	cases := map[string]Format{
+		`{"data": "ENC[...]", "sops": {"version": "3.9.0"}}`: FormatBinary,
+		`{"password": "ENC[...]", "sops": {"version": "3"}}`: FormatJSON,
+		`{"data": "ENC[...]", "other": 1, "sops": {}}`:       FormatJSON,
+		"API=ENC[...]\nsops_version=3.9.0\n":                 FormatDotenv,
+		"password: ENC[...]\nsops:\n    version: 3.9.0\n":    FormatYAML,
+	}
+	for in, want := range cases {
+		if got := StoredFormat([]byte(in)); got != want {
+			t.Errorf("StoredFormat(%q) = %s, want %s", in, got, want)
+		}
+	}
+}
+
 func TestSopsDecryptorRealAge(t *testing.T) {
 	id, err := age.GenerateX25519Identity()
 	if err != nil {
@@ -67,6 +84,10 @@ func TestSopsDecryptorRealAge(t *testing.T) {
 		"app.env.sops":   {formats.Dotenv, "API_TOKEN=real-sops-secret\nOTHER=value\n"},
 		"conf.json":      {formats.Json, `{"password": "json-secret-value"}`},
 		"conf.yaml.sops": {formats.Yaml, "password: yaml-secret-value\n"},
+		// What the sops CLI writes for a file named like this: binary format,
+		// whatever the content. Seen on real hosts; must decrypt as binary.
+		".env.sops":            {formats.Binary, "API_TOKEN=binary-stored-secret\nOTHER=value\n"},
+		".env.production.sops": {formats.Binary, "DB_PASSWORD=binary-production-secret\n"},
 	}
 	t.Setenv("SOPS_AGE_KEY_FILE", "") // restored by the test framework
 	dec, err := NewSopsDecryptor(keyFile)
@@ -83,8 +104,15 @@ func TestSopsDecryptorRealAge(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if string(got) != c.plain && c.format == formats.Dotenv {
+		if string(got) != c.plain && (c.format == formats.Dotenv || c.format == formats.Binary) {
 			t.Fatalf("%s: got %q want %q", name, got, c.plain)
+		}
+		if c.format == formats.Binary {
+			vals := Values(FormatForPath(path), got)
+			want := strings.SplitN(strings.SplitN(c.plain, "\n", 2)[0], "=", 2)[1]
+			if !slices.Contains(vals, want) {
+				t.Fatalf("%s: value %q not extracted for redaction: %q", name, want, vals)
+			}
 		}
 		if len(Values(FormatForPath(path), got)) == 0 {
 			t.Fatalf("%s: no values extracted from %q", name, got)

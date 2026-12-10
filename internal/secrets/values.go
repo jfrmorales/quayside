@@ -3,6 +3,7 @@ package secrets
 import (
 	"bytes"
 	"encoding/json"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -62,6 +63,14 @@ func Values(format Format, plaintext []byte) []string {
 			walkStrings(doc, add)
 		}
 	default:
+		// A binary secret is often a dotenv file under a name that does not
+		// say so (".env.production"). Mask its values one by one, or a value
+		// printed on its own would slip through.
+		if utf8.Valid(plaintext) && looksLikeDotenv(plaintext) {
+			for _, v := range dotenvValues(plaintext) {
+				add(v)
+			}
+		}
 		if len(plaintext) <= maxBinaryValueLen && utf8.Valid(plaintext) && !bytes.ContainsRune(plaintext, 0) {
 			add(strings.TrimSpace(string(plaintext)))
 		}
@@ -97,6 +106,26 @@ func walkStrings(v any, add func(string)) {
 		}
 	}
 }
+
+// looksLikeDotenv reports whether every non-blank, non-comment line is a
+// KEY=VALUE assignment with a shell-style variable name.
+func looksLikeDotenv(b []byte) bool {
+	seen := false
+	for _, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, _, ok := strings.Cut(strings.TrimPrefix(line, "export "), "=")
+		if !ok || !dotenvKeyRe.MatchString(strings.TrimSpace(key)) {
+			return false
+		}
+		seen = true
+	}
+	return seen
+}
+
+var dotenvKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*$`)
 
 func dotenvValues(b []byte) []string {
 	var out []string
