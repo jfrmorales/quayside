@@ -14,6 +14,8 @@ type Repo struct {
 	Default string            // remote HEAD branch
 	Heads   map[string]string // branch -> remote sha
 	Current string            // sha checked out locally
+	// Older lists shas that are on a branch besides its head (for pins).
+	Older map[string][]string
 }
 
 // Fake implements gitops.Git. Repos are keyed by dir. Errors, when set, are
@@ -58,7 +60,7 @@ func (f *Fake) DefaultBranch(_ context.Context, dir string) (string, error) {
 	return r.Default, nil
 }
 
-func (f *Fake) Sync(_ context.Context, dir, branch string) (string, string, error) {
+func (f *Fake) Sync(_ context.Context, dir, branch, pin string) (string, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := gitops.ValidateBranch(branch); err != nil {
@@ -71,6 +73,19 @@ func (f *Fake) Sync(_ context.Context, dir, branch string) (string, string, erro
 	sha, ok := r.Heads[branch]
 	if !ok {
 		return "", r.Current, fmt.Errorf("gitopsfake: branch %q not found", branch)
+	}
+	if pin != "" && pin != sha {
+		found := false
+		for _, o := range r.Older[branch] {
+			found = found || o == pin
+		}
+		if !found {
+			return "", r.Current, fmt.Errorf("gitopsfake: commit %s is not on %s", pin, branch)
+		}
+		sha = pin
+	}
+	if pin != "" {
+		f.Calls[len(f.Calls)-1] += "@" + pin
 	}
 	prev := r.Current
 	r.Current = sha

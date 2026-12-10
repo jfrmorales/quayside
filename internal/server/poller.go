@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"sort"
 	"time"
@@ -30,6 +31,13 @@ type Poller struct {
 	// is skipped, since its deploy fetches the newest head anyway.
 	Busy func(project string) bool
 	Log  *log.Logger
+	// Gate, when set, is asked before queueing a gated project (see Gated):
+	// only a commit whose CI is green is queued. A pending CI is asked again
+	// on the next pass.
+	Gate func(ctx context.Context, proj config.Project, sha string) (ok bool, why string)
+	// said remembers the last gate message per project, so a red commit is
+	// logged once and not on every pass.
+	said map[string]string
 	// Timeout bounds the git calls for one project; 30s when 0.
 	Timeout time.Duration
 }
@@ -77,6 +85,20 @@ func (p *Poller) Once(ctx context.Context) {
 		}
 		if why == "" {
 			continue
+		}
+		proj := host.Projects[n]
+		if p.Gate != nil && Gated(proj, "poll") {
+			ok, gwhy := p.Gate(ctx, proj, sha)
+			if !ok {
+				if p.said == nil {
+					p.said = map[string]string{}
+				}
+				if msg := fmt.Sprintf("%.12s %s", sha, gwhy); p.said[n] != msg {
+					p.said[n] = msg
+					p.logf("poll %s: not deploying %s", n, msg)
+				}
+				continue
+			}
 		}
 		j, disp := p.Submit(Request{Project: n, Trigger: "poll", SHA: sha})
 		if disp == Draining {

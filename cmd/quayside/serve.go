@@ -16,6 +16,7 @@ import (
 	"github.com/jfrmorales/quayside/internal/config"
 	"github.com/jfrmorales/quayside/internal/docker"
 	"github.com/jfrmorales/quayside/internal/execx"
+	"github.com/jfrmorales/quayside/internal/forge"
 	"github.com/jfrmorales/quayside/internal/gitops"
 	"github.com/jfrmorales/quayside/internal/pipeline"
 	"github.com/jfrmorales/quayside/internal/server"
@@ -96,10 +97,40 @@ func (a *app) serve(ctx context.Context, host *config.Host, addr string, grace t
 	// Deploys run on their own context: a stop first lets them finish.
 	jobCtx, abortJobs := context.WithCancel(context.WithoutCancel(ctx))
 	defer abortJobs()
+	git := gitops.New()
+	gate := &server.Gate{Git: git}
 	queue := server.NewQueue(jobCtx, func(ctx context.Context, r server.Request, onStart func(int64, string)) (pipeline.Outcome, error) {
-		d := wireDeps(hostNow(), st, nil)
+		host := hostNow()
+		req := pipeline.Request{Project: r.Project, Trigger: r.Trigger}
+		proj, known := host.Projects[r.Project]
+		fc := forge.New(host.Forge)
+		if known && server.Gated(proj, r.Trigger) {
+			res, err := server.GateResult{}, error(nil)
+			if fc == nil {
+				err = errors.New("no forge configured")
+			} else {
+				res, err = gate.Wait(ctx, fc, proj, host.Forge.GateWait.D())
+			}
+			switch {
+			case err != nil:
+				logger.Printf("deploy %s (%s): gate: %v; not deploying", r.Project, r.Trigger, err)
+				return pipeline.Outcome{Project: r.Project, Result: pipeline.ResultSkipped, Message: "gate: " + err.Error()}, nil
+			case res.Verdict != forge.Green:
+				logger.Printf("deploy %s (%s): gate: CI %s (%s); not deploying", r.Project, r.Trigger, res.Verdict, res.Detail)
+				return pipeline.Outcome{Project: r.Project, Result: pipeline.ResultSkipped, Message: "gate: CI " + string(res.Verdict) + ": " + res.Detail}, nil
+			}
+			req.Pin = res.Pin
+		}
+		d := wireDeps(host, st, nil)
 		d.OnStart = onStart
-		out, err := pipeline.DeployIfNeeded(ctx, d, pipeline.Request{Project: r.Project, Trigger: r.Trigger}, r.Force)
+		out, err := pipeline.DeployIfNeeded(ctx, d, req, r.Force)
+		if known && fc != nil && host.Forge.Report {
+			rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			if rerr := server.Report(rctx, fc, proj, host.Forge.StatusURL, r.Project, out); rerr != nil {
+				logger.Printf("deploy %s: commit status: %v", r.Project, rerr)
+			}
+			cancel()
+		}
 		switch {
 		case err != nil:
 			logger.Printf("deploy %s (%s): %v", r.Project, r.Trigger, err)
@@ -131,7 +162,6 @@ func (a *app) serve(ctx context.Context, host *config.Host, addr string, grace t
 		return nil
 	}
 
-	git := gitops.New()
 	srv, err := web.New(web.Options{
 		HostFunc: hostNow,
 		Store:    st,
@@ -161,7 +191,22 @@ func (a *app) serve(ctx context.Context, host *config.Host, addr string, grace t
 	go func() { errc <- web.Serve(frontCtx, ln, srv.Handler(), log.New(errOut, "web: ", log.LstdFlags)) }()
 	go func() { errc <- server.ServeSocket(frontCtx, sock, api.Handler()) }()
 	if poll {
-		p := &server.Poller{Host: hostNow, Git: git, Store: st, Submit: queue.Submit, Busy: queue.Busy, Log: logger}
+		p := &server.Poller{Host: hostNow, Git: git, Store: st, Submit: queue.Submit, Busy: queue.Busy, Log: logger,
+			Gate: func(ctx context.Context, proj config.Project, sha string) (bool, string) {
+				fc := forge.New(hostNow().Forge)
+				if fc == nil {
+					return false, "no forge configured for the gate"
+				}
+				repo, err := config.RepoPath(proj.ForgeRepo, proj.Repo)
+				if err != nil {
+					return false, err.Error()
+				}
+				v, detail, err := fc.Check(ctx, repo, sha)
+				if err != nil {
+					return false, "cannot read the CI status: " + err.Error()
+				}
+				return v == forge.Green, "CI " + string(v) + ": " + detail
+			}}
 		go p.Run(frontCtx)
 	}
 	warnWebhookSecrets(host, logger)

@@ -66,6 +66,7 @@ func Deploy(ctx context.Context, d Deps, req Request) (Outcome, error) {
 		return *early, err
 	}
 	defer s.close()
+	s.pin = req.Pin
 	return s.deploy(ctx), nil
 }
 
@@ -79,7 +80,15 @@ const MessageUpToDate = "up to date"
 // the remote cannot be asked, it deploys anyway.
 func DeployIfNeeded(ctx context.Context, d Deps, req Request, force bool) (Outcome, error) {
 	if _, ok := d.Host.Projects[req.Project]; ok && !force {
-		sha, upToDate, err := UpToDate(ctx, d, req.Project)
+		var sha string
+		var upToDate bool
+		var err error
+		if req.Pin != "" {
+			// The gate chose the commit: compare with it, not with the head.
+			sha, upToDate = req.Pin, deployedGood(ctx, d, req.Project, req.Pin)
+		} else {
+			sha, upToDate, err = UpToDate(ctx, d, req.Project)
+		}
 		switch {
 		case err != nil:
 			if d.Stdout != nil {
@@ -93,6 +102,17 @@ func DeployIfNeeded(ctx context.Context, d Deps, req Request, force bool) (Outco
 		}
 	}
 	return Deploy(ctx, d, req)
+}
+
+// deployedGood reports whether sha is the deployed commit of project and its
+// last deploy was good.
+func deployedGood(ctx context.Context, d Deps, project, sha string) bool {
+	p, err := d.Store.GetProject(ctx, project)
+	if err != nil || p.Hold || p.CurrentSHA != sha {
+		return false
+	}
+	last, err := d.Store.LatestDeploy(ctx, project)
+	return err == nil && (last.Result == store.ResultSucceeded || last.Result == store.ResultWarning)
 }
 
 func (s *session) deploy(ctx context.Context) Outcome {
@@ -122,7 +142,10 @@ func (s *session) deploy(ctx context.Context) Outcome {
 
 	// 3. sync
 	s.step(StepSync)
-	sha, prev, err := d.Git.Sync(ctx, proj.Path, branch)
+	if s.pin != "" {
+		s.logf("pinned to %s", short(s.pin))
+	}
+	sha, prev, err := d.Git.Sync(ctx, proj.Path, branch, s.pin)
 	if err != nil {
 		return s.fail(StepSync, err)
 	}

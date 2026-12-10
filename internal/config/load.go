@@ -62,6 +62,7 @@ func DefaultHost(env Env) Host {
 		BuildxKeepStorage: DefaultBuildxKeepStorage,
 		Prune:             PruneConfig{Images: true, Buildx: true},
 		PollInterval:      Duration(5 * time.Minute),
+		Forge:             Forge{Type: ForgeForgejo, GateWait: Duration(30 * time.Minute)},
 	}
 }
 
@@ -191,6 +192,7 @@ func composeFilesIn(dir string) []string {
 func (h *Host) expand(env Env) {
 	h.StateDir = expandHome(h.StateDir, env.Home)
 	h.AgeKeyFile = expandHome(h.AgeKeyFile, env.Home)
+	h.Forge.TokenFile = expandHome(h.Forge.TokenFile, env.Home)
 	for k, s := range h.SecretSources {
 		s.Path = expandHome(s.Path, env.Home)
 		h.SecretSources[k] = s

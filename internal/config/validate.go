@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -38,6 +39,8 @@ func (h *Host) Validate(env Env) Problems {
 		}
 	}
 
+	h.validateForge(&ps)
+
 	for _, name := range sortedKeys(h.SecretSources) {
 		s := h.SecretSources[name]
 		loc := "secret_sources." + name
@@ -66,6 +69,20 @@ func (h *Host) validateProject(ps *Problems, name string, p Project, env Env) {
 	}
 	pathField(ps, loc+".path", p.Path, true)
 	pathField(ps, loc+".webhook_secret_file", p.WebhookSecretFile, false)
+	switch p.Gate {
+	case "":
+	case GateCI:
+		if !h.Forge.Configured() {
+			ps.add(loc+".gate", "needs forge.token_file: the gate reads the commit statuses from the forge")
+		}
+	default:
+		ps.add(loc+".gate", "must be %q or empty, got %q", GateCI, p.Gate)
+	}
+	if h.Forge.Configured() || p.ForgeRepo != "" {
+		if _, err := RepoPath(p.ForgeRepo, p.Repo); err != nil {
+			ps.add(loc+".forge_repo", "%v", err)
+		}
+	}
 	if p.Branch != "" && (strings.HasPrefix(p.Branch, "-") || strings.ContainsAny(p.Branch, " \t\r\n")) {
 		ps.add(loc+".branch", "invalid branch name %q", p.Branch)
 	}
@@ -103,6 +120,68 @@ func (h *Host) validateProject(ps *Problems, name string, p Project, env Env) {
 		}
 	}
 }
+
+func (h *Host) validateForge(ps *Problems) {
+	f := h.Forge
+	switch f.Type {
+	case ForgeForgejo, ForgeGitea:
+		if f.Configured() && f.URL == "" {
+			ps.add("forge.url", "is required for %s", f.Type)
+		}
+	case ForgeGitHub:
+	default:
+		ps.add("forge.type", "must be forgejo, gitea or github, got %q", f.Type)
+	}
+	if f.URL != "" {
+		if u, err := url.Parse(f.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			ps.add("forge.url", "must be an http(s) URL, got %q", f.URL)
+		}
+	}
+	if f.StatusURL != "" {
+		if u, err := url.Parse(f.StatusURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			ps.add("forge.status_url", "must be an http(s) URL, got %q", f.StatusURL)
+		}
+	}
+	pathField(ps, "forge.token_file", f.TokenFile, false)
+	if (f.Report || f.URL != "") && !f.Configured() {
+		ps.add("forge.token_file", "is required when forge is used")
+	}
+	if f.GateWait.D() <= 0 {
+		ps.add("forge.gate_wait", "must be a positive duration, got %s", f.GateWait)
+	}
+}
+
+// RepoPath returns "owner/name" on the forge: explicit when given, else the
+// last two path segments of the clone URL (ssh://, scp-like or https).
+func RepoPath(explicit, cloneURL string) (string, error) {
+	p := explicit
+	if p == "" {
+		s := cloneURL
+		if i := strings.Index(s, "://"); i >= 0 {
+			s = s[i+3:]
+			if j := strings.Index(s, "/"); j >= 0 {
+				s = s[j+1:]
+			} else {
+				s = ""
+			}
+		} else if i := strings.Index(s, ":"); i >= 0 {
+			s = s[i+1:]
+		}
+		s = strings.TrimSuffix(strings.Trim(s, "/"), ".git")
+		parts := strings.Split(s, "/")
+		if len(parts) < 2 {
+			return "", fmt.Errorf("cannot take owner/name from repo %q; set forge_repo", cloneURL)
+		}
+		p = parts[len(parts)-2] + "/" + parts[len(parts)-1]
+	}
+	owner, name, ok := strings.Cut(p, "/")
+	if !ok || owner == "" || name == "" || strings.Contains(name, "/") || !repoPartRe.MatchString(owner) || !repoPartRe.MatchString(name) {
+		return "", fmt.Errorf("must be owner/name, got %q", p)
+	}
+	return p, nil
+}
+
+var repoPartRe = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 // validateOwner enforces that owner is only set when it can be applied: the
 // process is root, or the owner is the current user.

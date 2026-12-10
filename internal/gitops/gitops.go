@@ -21,7 +21,9 @@ type Git interface {
 	// Sync fetches origin/<branch> and hard-resets the working tree to it,
 	// then updates submodules when .gitmodules exists. Untracked and ignored
 	// files are left alone. prevSHA is empty when the repo had no commit yet.
-	Sync(ctx context.Context, dir, branch string) (newSHA, prevSHA string, err error)
+	// A non-empty pin resets to that commit instead of the branch head; it
+	// must be a full sha that the fetched branch contains.
+	Sync(ctx context.Context, dir, branch, pin string) (newSHA, prevSHA string, err error)
 	// PullFFOnly fast-forwards the current branch. It fails, changing
 	// nothing, on local changes to tracked files or when history diverged.
 	PullFFOnly(ctx context.Context, dir string) (changed bool, err error)
@@ -39,6 +41,19 @@ type Exec struct {
 func New() *Exec { return &Exec{} }
 
 var _ Git = (*Exec)(nil)
+
+// FullSHA reports whether s is a full hex commit id (SHA-1 or SHA-256).
+func FullSHA(s string) bool {
+	if len(s) != 40 && len(s) != 64 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
 
 // ValidateBranch rejects names that could be read as an option or that git
 // would not accept as a branch.
@@ -108,9 +123,12 @@ func (g *Exec) DefaultBranch(ctx context.Context, dir string) (string, error) {
 }
 
 // Sync implements Git.
-func (g *Exec) Sync(ctx context.Context, dir, branch string) (string, string, error) {
+func (g *Exec) Sync(ctx context.Context, dir, branch, pin string) (string, string, error) {
 	if err := ValidateBranch(branch); err != nil {
 		return "", "", err
+	}
+	if pin != "" && !FullSHA(pin) {
+		return "", "", fmt.Errorf("invalid pinned commit %q: want a full sha", pin)
 	}
 	prev, err := g.run(ctx, dir, "rev-parse", "--verify", "--quiet", "HEAD")
 	if err != nil {
@@ -120,10 +138,17 @@ func (g *Exec) Sync(ctx context.Context, dir, branch string) (string, string, er
 	if _, err := g.run(ctx, dir, "fetch", "--prune", "origin", refspec); err != nil {
 		return "", prev, err
 	}
-	if _, err := g.run(ctx, dir, "checkout", "--force", "-B", branch, "refs/remotes/origin/"+branch); err != nil {
+	target := "refs/remotes/origin/" + branch
+	if pin != "" {
+		if _, err := g.run(ctx, dir, "merge-base", "--is-ancestor", pin, target); err != nil {
+			return "", prev, fmt.Errorf("commit %s is not on origin/%s: %w", pin, branch, err)
+		}
+		target = pin
+	}
+	if _, err := g.run(ctx, dir, "checkout", "--force", "-B", branch, target); err != nil {
 		return "", prev, err
 	}
-	if _, err := g.run(ctx, dir, "reset", "--hard", "refs/remotes/origin/"+branch); err != nil {
+	if _, err := g.run(ctx, dir, "reset", "--hard", target); err != nil {
 		return "", prev, err
 	}
 	if _, err := os.Stat(dir + "/.gitmodules"); err == nil {

@@ -17,6 +17,9 @@ type Host struct {
 	PollInterval  Duration                `yaml:"poll_interval"`
 	SecretSources map[string]SecretSource `yaml:"secret_sources"`
 	Projects      map[string]Project      `yaml:"projects"`
+
+	// Forge is the forge API, for the CI gate and for commit statuses.
+	Forge Forge `yaml:"forge"`
 }
 
 // PruneConfig selects which housekeeping steps run after each deploy and on
@@ -32,6 +35,37 @@ type Listen struct {
 	Addr string `yaml:"addr"`
 }
 
+// Forge types.
+const (
+	ForgeForgejo = "forgejo"
+	ForgeGitea   = "gitea"
+	ForgeGitHub  = "github"
+)
+
+// Forge is the forge's API: quayside reads commit statuses through it (the CI
+// gate) and, with Report, writes its own.
+type Forge struct {
+	Type string `yaml:"type"` // forgejo (default), gitea or github
+	// URL is the forge's web root (https://git.example); for github, empty
+	// means https://api.github.com.
+	URL       string `yaml:"url"`
+	TokenFile string `yaml:"token_file"`
+	// Report posts a "quayside/deploy" commit status for every deploy; the
+	// token then needs write access to the repositories.
+	Report bool `yaml:"report"`
+	// StatusURL is the dashboard's base URL, linked from the commit statuses.
+	StatusURL string `yaml:"status_url"`
+	// GateWait is how long a webhook deploy of a gated project waits for its
+	// CI to finish (default 30m).
+	GateWait Duration `yaml:"gate_wait"`
+}
+
+// Configured reports whether a forge API is set up.
+func (f Forge) Configured() bool { return f.TokenFile != "" }
+
+// Gate values of Project.Gate.
+const GateCI = "ci"
+
 // SecretSource is a separate repository that holds encrypted secrets.
 type SecretSource struct {
 	Repo string `yaml:"repo"`
@@ -44,6 +78,12 @@ type Project struct {
 	Path              string   `yaml:"path"`
 	Branch            string   `yaml:"branch"`
 	WebhookSecretFile string   `yaml:"webhook_secret_file"`
+	// Gate "ci" makes the poller and the webhook deploy only commits whose
+	// CI statuses on the forge are all green. Manual and SSH deploys are not
+	// gated: whoever calls them decided.
+	Gate string `yaml:"gate"`
+	// ForgeRepo is "owner/name" on the forge; default: taken from Repo.
+	ForgeRepo string `yaml:"forge_repo"`
 	Secrets           []Secret `yaml:"secrets"`
 }
 

@@ -120,7 +120,7 @@ func TestSyncResetsTrackedKeepsIgnored(t *testing.T) {
 	second := commit(t, pusher, "a.txt", "two\n")
 	git(t, pusher, "push", "origin", "main")
 
-	newSHA, prev, err := New().Sync(context.Background(), dir, "main")
+	newSHA, prev, err := New().Sync(context.Background(), dir, "main", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,6 +137,35 @@ func TestSyncResetsTrackedKeepsIgnored(t *testing.T) {
 	}
 }
 
+func TestSyncPinned(t *testing.T) {
+	setupEnv(t)
+	bare, pusher := remote(t, "main")
+	first := commit(t, pusher, "p.txt", "p1\n")
+	second := commit(t, pusher, "p.txt", "p2\n")
+	git(t, pusher, "push", "origin", "main")
+	dir := clone(t, bare)
+
+	sha, _, err := New().Sync(context.Background(), dir, "main", first)
+	if err != nil || sha != first {
+		t.Fatalf("pinned to the older commit: sha=%s err=%v", sha, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "p.txt")); string(b) != "p1\n" {
+		t.Errorf("a.txt = %q", b)
+	}
+	// A commit that is not on the branch is refused.
+	git(t, pusher, "checkout", "-b", "side")
+	side := commit(t, pusher, "s.txt", "s\n")
+	git(t, pusher, "push", "origin", "side")
+	if _, _, err := New().Sync(context.Background(), dir, "main", side); err == nil {
+		t.Error("a commit of another branch was accepted")
+	}
+	for _, bad := range []string{"HEAD", "--upload-pack=x", second[:12]} {
+		if _, _, err := New().Sync(context.Background(), dir, "main", bad); err == nil {
+			t.Errorf("pin %q accepted", bad)
+		}
+	}
+}
+
 func TestSyncSwitchesBranchAndHandlesForcePush(t *testing.T) {
 	setupEnv(t)
 	bare, pusher := remote(t, "main")
@@ -145,7 +174,7 @@ func TestSyncSwitchesBranchAndHandlesForcePush(t *testing.T) {
 	git(t, pusher, "push", "origin", "release")
 	dir := clone(t, bare)
 
-	sha, _, err := New().Sync(context.Background(), dir, "release")
+	sha, _, err := New().Sync(context.Background(), dir, "release", "")
 	if err != nil || sha != rel {
 		t.Fatalf("sha=%s err=%v", sha, err)
 	}
@@ -153,7 +182,7 @@ func TestSyncSwitchesBranchAndHandlesForcePush(t *testing.T) {
 	git(t, pusher, "reset", "--hard", "HEAD~1")
 	rew := commit(t, pusher, "r.txt", "rewritten\n")
 	git(t, pusher, "push", "--force", "origin", "release")
-	sha, prev, err := New().Sync(context.Background(), dir, "release")
+	sha, prev, err := New().Sync(context.Background(), dir, "release", "")
 	if err != nil || sha != rew || prev != rel {
 		t.Fatalf("sha=%s prev=%s err=%v", sha, prev, err)
 	}
@@ -167,7 +196,7 @@ func TestSyncSubmodules(t *testing.T) {
 	git(t, pusher, "commit", "-m", "add submodule")
 	git(t, pusher, "push", "origin", "main")
 	dir := clone(t, bare)
-	if _, _, err := New().Sync(context.Background(), dir, "main"); err != nil {
+	if _, _, err := New().Sync(context.Background(), dir, "main", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor", "sub", "a.txt")); err != nil {
@@ -178,7 +207,7 @@ func TestSyncSubmodules(t *testing.T) {
 func TestSyncRejectsBadBranch(t *testing.T) {
 	g := New()
 	for _, b := range []string{"", "-x", "--upload-pack=evil", "a b", "a..b", "a:b", "x.lock", "/a", "a@{1}"} {
-		if _, _, err := g.Sync(context.Background(), t.TempDir(), b); err == nil {
+		if _, _, err := g.Sync(context.Background(), t.TempDir(), b, ""); err == nil {
 			t.Errorf("branch %q accepted", b)
 		}
 		if _, err := g.RemoteHead(context.Background(), t.TempDir(), b); err == nil {
@@ -195,7 +224,7 @@ func TestSyncRejectsBadBranch(t *testing.T) {
 func TestSyncMissingBranchErrorMentionsStderr(t *testing.T) {
 	setupEnv(t)
 	bare, _ := remote(t, "main")
-	_, _, err := New().Sync(context.Background(), clone(t, bare), "nope")
+	_, _, err := New().Sync(context.Background(), clone(t, bare), "nope", "")
 	if err == nil || !strings.Contains(err.Error(), "nope") {
 		t.Errorf("err = %v", err)
 	}

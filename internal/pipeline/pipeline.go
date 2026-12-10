@@ -131,6 +131,10 @@ func (d Deps) withDefaults() Deps {
 type Request struct {
 	Project string
 	Trigger string // "manual", "ssh", "release", ...; recorded as is
+	// Pin, when set, deploys this commit instead of the branch head. Only
+	// quayside sets it (the CI gate, after checking the commit's statuses);
+	// it must be a full sha on the deployed branch.
+	Pin string
 }
 
 // Outcome is the result of a deploy, rollback or release.
@@ -146,11 +150,15 @@ type Outcome struct {
 	Warnings   []string
 }
 
+// ResultSkipped is the Result of a run that the CI gate stopped before it
+// started. It has no store row.
+const ResultSkipped = "skipped"
+
 // ExitCode maps the result to the exit codes of docs/design.md: 0 good,
 // 1 failed (or aborted), 2 good with warnings, 3 rejected before any change.
 func (o Outcome) ExitCode() int {
 	switch o.Result {
-	case store.ResultSucceeded:
+	case store.ResultSucceeded, ResultSkipped:
 		return 0
 	case store.ResultWarning:
 		return 2
@@ -198,6 +206,7 @@ type session struct {
 	sha      string
 	prev     string
 	upDone   bool // the running containers may differ from before
+	pin      string
 }
 
 // begin takes the project lock, creates the store row and opens the log. When
