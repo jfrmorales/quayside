@@ -6,5 +6,9 @@ and no Kubernetes.
 
 **Status:** design phase. Nothing to run yet.
 
-See [docs/motivation.md](docs/motivation.md) for why this exists, what was evaluated
-and the requirements.
+- [docs/motivation.md](docs/motivation.md): why this exists, what was evaluated and the requirements.
+- [docs/design.md](docs/design.md): architecture, config model, deploy pipeline and milestones.
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).
