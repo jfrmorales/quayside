@@ -1,0 +1,64 @@
+# Format, vet, tests and cross-compilation on every push and pull request.
+#
+# The job runs inside the official Go image because the `docker` runner label
+# has no Go toolchain and cannot start containers from inside a job. Keep the
+# image tag in step with the `go` line of go.mod.
+#
+# The repository is cloned by hand instead of with actions/checkout: that
+# action needs node inside the job container, which the Go image does not have.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: docker
+    timeout-minutes: 20
+    container:
+      image: docker.io/library/golang:1.27.3
+    env:
+      # The checkout is a synthetic git init; stamping VCS data is wasted work.
+      GOFLAGS: -buildvcs=false
+    steps:
+      - name: checkout
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          proto="${GITHUB_SERVER_URL%%://*}"
+          host="${GITHUB_SERVER_URL#*://}"
+          git config --global --add safe.directory '*'
+          git init -q .
+          git remote add origin "$proto://x-access-token:$TOKEN@$host/$GITHUB_REPOSITORY"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+
+      - name: go version matches go.mod
+        run: |
+          want="$(sed -n 's/^go //p' go.mod)"
+          have="$(go env GOVERSION | sed 's/^go//')"
+          echo "go.mod: $want, toolchain: $have"
+          [ "$want" = "$have" ] || { echo "update the image tag in .forgejo/workflows/ci.yml"; exit 1; }
+
+      - name: gofmt
+        run: |
+          out="$(gofmt -l .)"
+          if [ -n "$out" ]; then echo "not formatted:"; echo "$out"; exit 1; fi
+
+      - name: vet
+        run: go vet ./...
+
+      - name: test
+        run: go test -race ./...
+
+      - name: build linux/amd64
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /dev/null ./cmd/quayside
+
+      - name: build linux/arm64
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/quayside

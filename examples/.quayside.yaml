@@ -1,0 +1,24 @@
+# Example project config. Lives at the root of the project repository and is
+# read after the fetch, so a change applies on the same push.
+#
+# Everything here is optional. A missing file means the defaults shown below.
+
+compose:
+  dir: deploy                        # relative to the repo root; default "."
+  # Default: the first one that exists of compose.yaml, compose.yml,
+  # docker-compose.yml, docker-compose.yaml.
+  files: [compose.yaml, compose.prod.yaml]
+
+health:
+  timeout: 3m                        # how long the health gate waits
+  stable_after: 20s                  # a container without a healthcheck counts as up after this long
+  max_restarts: 2                    # this many restarts during the wait fail the deploy at once
+
+rollback:
+  keep: 3                            # :qs-<sha> tags kept per built image
+
+hooks:
+  timeout: 10m
+  # Optional compat mode: source an existing bash hooks file instead of
+  # executables in .quayside/hooks/.
+  # legacy_bash: scripts/ci-hooks.sh
