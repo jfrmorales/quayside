@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/jfrmorales/quayside/internal/compose"
@@ -259,10 +260,17 @@ func (s *session) warn(format string, args ...any) {
 	s.logf("WARNING: %s", msg)
 }
 
-// addValues registers decrypted secret values with the redactor.
+// addValues registers decrypted secret values with the redactor. A value equal
+// to the project name is left out: it is usually a database name or user, it is
+// not secret, and masking it would blank out every container name.
 func (s *session) addValues(v ...string) {
-	s.values = append(s.values, v...)
-	s.out.Add(v...)
+	for _, x := range v {
+		if strings.EqualFold(x, s.project) {
+			continue
+		}
+		s.values = append(s.values, x)
+		s.out.Add(x)
+	}
 }
 
 // mask redacts registered secrets in a string that is stored outside the log.

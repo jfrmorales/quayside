@@ -215,3 +215,16 @@ func TestNewStyleWinsOverLegacy(t *testing.T) {
 		t.Fatalf("ran=%v err=%v out=%q note=%q", ran, err, buf.String(), note)
 	}
 }
+
+// A command that fails under `set -e` must not end the hook silently.
+func TestLegacyFailureNamesTheCommand(t *testing.T) {
+	r, env := legacy(t, "smoke_test() {\n  x=$(false)\n  echo unreachable\n}\n")
+	var buf bytes.Buffer
+	_, err := r.Run(context.Background(), SmokeTest, env, &buf)
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	if !strings.Contains(buf.String(), "command failed with status 1") || !strings.Contains(buf.String(), "false") {
+		t.Errorf("output does not name the failed command: %q", buf.String())
+	}
+}

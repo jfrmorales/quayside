@@ -61,6 +61,10 @@ quayside's image pruning would delete the old chain's rollback tags. Make the
 old prune script keep `:qs-*` tags as well, or it deletes quayside's rollback
 images, which no container uses.
 
+If the old deploy script is what runs the pruning, nothing runs it once the
+last project has moved. Turn on `prune.buildx`, and either turn on
+`prune.images` or schedule the old prune script (cron or a timer).
+
 ## Per project
 
 1. **Compose files.**
@@ -83,7 +87,11 @@ images, which no container uses.
      because the sops CLI picks the format from the last extension. quayside
      detects the stored format from the content, so both kinds work.
 4. **Hooks.** Point `hooks.legacy_bash` at the old hooks file, or move the
-   hooks to `.quayside/hooks/<phase>`.
+   hooks to `.quayside/hooks/<phase>`. Every phase runs with `set -e`. A script
+   that called them as `if ! smoke_test; then` had `set -e` off inside the
+   function, so a command that exits non-zero on purpose (`openssl s_client`
+   against a server that asks for a client certificate) now ends the hook. Add
+   `|| true` where the exit status does not decide.
 5. **First deploy by hand:** `quayside deploy <project>`. If the image did not
    change, compose leaves the running container alone.
 6. **Enable** the project in the dispatcher list and check the routing with a

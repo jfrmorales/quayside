@@ -159,11 +159,24 @@
 - A fourth project, again with one secret and no hooks, moved over. Its deploy
   log confirms the masking fix on the production host.
 
+### All projects moved
+
+- The remaining seven projects moved over, so the old script now only serves
+  two special cases that were never part of it.
+- A project whose secret must belong to another uid moved without `secrets:`:
+  the chain that updates the secrets repository writes that file, with the
+  right owner.
+- A legacy smoke test failed because hooks now run with `set -e`, and it ended
+  without a word. The hook was fixed, and the shim now names the command that
+  failed.
+- Values equal to the project name are no longer masked.
+- Pruning had been done by the old deploy script, so after the move nothing
+  pruned. The build cache prune is now on, and images are pruned by a cron job.
+
 ## Next
 
-- Migrate the remaining projects (hooks via `legacy_bash` next).
-- A project whose secret must be owned by another uid cannot be migrated while
-  quayside runs unprivileged.
+- Retire what is left of the old deploy script and its rollback script, once
+  rolling back to a pre-migration image is no longer needed.
 - v0.2: daemon, webhook, poller and queue with coalescing, socket API.
 - Release binaries and the systemd unit, so that hosts do not need a local
   cross-build.
