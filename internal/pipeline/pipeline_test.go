@@ -339,6 +339,22 @@ func TestPruneDryRun(t *testing.T) {
 	}
 }
 
+func TestPruneTurnedOff(t *testing.T) {
+	f := newFixture(t)
+	f.d.Host.Prune = config.PruneConfig{Images: false, Buildx: false}
+	f.eng.Images = append(f.eng.Images, docker.Image{ID: "sha256:junk"})
+	var b strings.Builder
+	if err := Prune(context.Background(), f.d, false, &b); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.calls("rmi")) != 0 || len(f.calls("prune")) != 0 || len(f.calls("builders")) != 0 {
+		t.Errorf("pruning ran while turned off: %v", f.eng.Calls)
+	}
+	if !strings.Contains(b.String(), "prune.images: false") || !strings.Contains(b.String(), "prune.buildx: false") {
+		t.Errorf("output = %q", b.String())
+	}
+}
+
 func contains(l []string, s string) bool {
 	for _, x := range l {
 		if x == s {

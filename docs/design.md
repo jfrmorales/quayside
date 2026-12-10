@@ -55,6 +55,9 @@ the same push. With the current chain such a change needs two pushes.
 state_dir: ~/.local/state/quayside
 build_concurrency: 1            # global build lock (requirement 3)
 buildx_keep_storage: 10GB       # build cache cap kept by prune (default 10GB)
+prune:                           # turn off on a host whose images or caches
+  images: true                   # quayside does not own (default: both on)
+  buildx: true
 
 age_key_file: ~/.config/sops/age/keys.txt
 

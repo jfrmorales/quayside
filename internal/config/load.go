@@ -60,6 +60,7 @@ func DefaultHost(env Env) Host {
 		StateDir:          filepath.Join(env.Home, ".local", "state", "quayside"),
 		BuildConcurrency:  1,
 		BuildxKeepStorage: DefaultBuildxKeepStorage,
+		Prune:             PruneConfig{Images: true, Buildx: true},
 		PollInterval:      Duration(5 * time.Minute),
 	}
 }

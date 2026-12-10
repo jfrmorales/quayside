@@ -86,3 +86,22 @@
   on Forgejo Actions. The GitHub repository is a push mirror of it.
 - The health gate fails when the project has no containers at all. A
   successful `up` that leaves nothing running must not be tagged as good.
+
+### End-to-end run against real Docker
+
+- `test/e2e/e2e.sh` builds a throwaway project with a bare remote, sops/age
+  secrets and hooks, and runs the v0.1 commands against a real Docker engine.
+  The first run passed all 37 checks on an amd64 host with compose v2. The
+  scenarios cover first deploy, the no-op redeploy, an update, a failed health
+  gate that must not tag, rollback with hold, release, retention, secret
+  drift, a container_name clash and ssh-dispatch validation. The run also
+  checks that secrets are masked in the deploy log.
+- Pruning can now be turned off per step (`prune.images`, `prune.buildx`).
+  The e2e run turns both off, so it never touches other images or build
+  caches on the host.
+
+## Next
+
+- Run the e2e suite on the arm64 production host, then migrate the first real
+  project by making `ssh-dispatch` the forced-command of the CI key.
+- v0.2: daemon, webhook, poller and queue.

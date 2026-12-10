@@ -13,6 +13,12 @@ build_concurrency: 1
 # Cap of the buildx build cache that prune keeps (docker buildx prune --keep-storage).
 buildx_keep_storage: 10GB
 
+# Housekeeping after each deploy. Turn a step off on a host whose images or
+# build caches quayside does not own. Both default to true.
+prune:
+  images: true
+  buildx: true
+
 # age identity used to decrypt sops files.
 age_key_file: ~/.config/sops/age/keys.txt
 

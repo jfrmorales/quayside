@@ -9,12 +9,22 @@ type Host struct {
 	BuildConcurrency int    `yaml:"build_concurrency"`
 	// BuildxKeepStorage caps the buildx build cache kept by prune, in the
 	// syntax of `docker buildx prune --keep-storage` ("10GB", "500mb").
-	BuildxKeepStorage string                  `yaml:"buildx_keep_storage"`
-	AgeKeyFile        string                  `yaml:"age_key_file"`
-	Listen            Listen                  `yaml:"listen"`
-	PollInterval      Duration                `yaml:"poll_interval"`
-	SecretSources     map[string]SecretSource `yaml:"secret_sources"`
-	Projects          map[string]Project      `yaml:"projects"`
+	BuildxKeepStorage string `yaml:"buildx_keep_storage"`
+	// Prune turns the housekeeping steps on or off. Both default to on.
+	Prune         PruneConfig             `yaml:"prune"`
+	AgeKeyFile    string                  `yaml:"age_key_file"`
+	Listen        Listen                  `yaml:"listen"`
+	PollInterval  Duration                `yaml:"poll_interval"`
+	SecretSources map[string]SecretSource `yaml:"secret_sources"`
+	Projects      map[string]Project      `yaml:"projects"`
+}
+
+// PruneConfig selects which housekeeping steps run after each deploy and on
+// `quayside prune`. Turn them off on a host whose images or build caches
+// quayside does not own.
+type PruneConfig struct {
+	Images bool `yaml:"images"`
+	Buildx bool `yaml:"buildx"`
 }
 
 // Listen configures the webhook listener (v0.2).
