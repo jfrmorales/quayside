@@ -73,7 +73,8 @@
 
 - `test/e2e/e2e.sh` builds a throwaway project with a bare remote, sops/age
   secrets and hooks, and runs the v0.1 commands against a real Docker engine.
-  The first run passed all 37 checks on an amd64 host with compose v2. The
+  It passed all 37 checks on an amd64 host and on the arm64 production host,
+  both with compose v2. The
   scenarios cover first deploy, the no-op redeploy, an update, a failed health
   gate that must not tag, rollback with hold, release, retention, secret
   drift, a container_name clash and ssh-dispatch validation. The run also
@@ -84,7 +85,7 @@
 
 ## Next
 
-- Run the e2e suite on the arm64 production host, then migrate the first real
-  project by making `ssh-dispatch` the forced-command of the CI key.
+- Migrate the first real project by making `ssh-dispatch` the
+  forced-command of the CI key.
 - v0.2: daemon, webhook, poller and queue with coalescing, socket API.
 - Release binaries and the systemd unit.
