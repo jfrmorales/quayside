@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -115,9 +116,11 @@ func validateOwner(ps *Problems, loc, owner string, env Env) {
 	}
 }
 
-// Validate checks a project config. Paths are checked lexically; compose.files
-// must already hold the discovered default when none was configured.
-func (p *ProjectFile) Validate() Problems {
+// Validate checks a project config. Paths are checked lexically, except
+// hooks.legacy_bash, which must also exist as a regular file under repoRoot.
+// compose.files must already hold the discovered default when none was
+// configured.
+func (p *ProjectFile) Validate(repoRoot string) Problems {
 	var ps Problems
 
 	switch {
@@ -163,6 +166,12 @@ func (p *ProjectFile) Validate() Problems {
 			ps.add("hooks.legacy_bash", "must be relative to the repo, got absolute path %q", l)
 		case !filepath.IsLocal(l):
 			ps.add("hooks.legacy_bash", "must be inside the repo, got %q", l)
+		default:
+			if st, err := os.Stat(filepath.Join(repoRoot, l)); err != nil {
+				ps.add("hooks.legacy_bash", "file %q not found in the repo", l)
+			} else if !st.Mode().IsRegular() {
+				ps.add("hooks.legacy_bash", "%q is not a regular file", l)
+			}
 		}
 	}
 	return ps

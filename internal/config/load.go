@@ -119,7 +119,7 @@ func ParseProjectFile(data []byte, repoRoot string) (*ProjectFile, Problems) {
 	p := DefaultProjectFile()
 	ps := decodeStrict(data, &p)
 	p.applyComposeFileDefault(repoRoot)
-	ps = append(ps, p.Validate()...)
+	ps = append(ps, p.Validate(repoRoot)...)
 	return &p, ps
 }
 

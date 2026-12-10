@@ -15,8 +15,8 @@ func (a *app) validateCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "validate",
 		Short: "Lint the host config and every project's .quayside.yaml",
-		Long: `Lint the host config and, for every project whose path exists, its
-.quayside.yaml. Prints one problem per line. Exits 0 when there are none and
+		Long: `Lint the host config and every project's .quayside.yaml. A project whose
+path does not exist is a problem. Prints one problem per line. Exits 0 when there are none and
 3 when there is any.`,
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
@@ -34,9 +34,9 @@ func (a *app) validateCmd() *cobra.Command {
 	}
 }
 
-// validateAll validates the host config at path and every existing project.
-// Problems go to out, one per line, prefixed with the file they come from;
-// notes about skipped projects go to errOut. It returns the problem count.
+// validateAll validates the host config at path and every project.
+// Problems go to out, one per line, prefixed with the file they come from.
+// It returns the problem count. errOut is reserved for notes.
 func validateAll(path string, env config.Env, out, errOut io.Writer) (int, error) {
 	host, ps, err := config.LoadHost(path, env)
 	if err != nil {
@@ -57,7 +57,8 @@ func validateAll(path string, env config.Env, out, errOut io.Writer) (int, error
 		}
 		st, err := os.Stat(root)
 		if err != nil || !st.IsDir() {
-			fmt.Fprintf(errOut, "note: project %s: path %s does not exist, skipping its .quayside.yaml\n", name, root)
+			count++
+			fmt.Fprintf(out, "%s: projects.%s.path: %s does not exist or is not a directory\n", path, name, root)
 			continue
 		}
 		_, _, pps, err := config.LoadProjectFile(root)

@@ -335,6 +335,7 @@ func TestNoComposeFileFound(t *testing.T) {
 
 func TestProjectFileValid(t *testing.T) {
 	dir := t.TempDir()
+	writeFiles(t, dir, "scripts/ci-hooks.sh")
 	doc := `
 compose:
   dir: deploy
@@ -388,6 +389,26 @@ func TestProjectFileProblems(t *testing.T) {
 				t.Errorf("%q does not contain %q", ps.Error(), tc.msg)
 			}
 		})
+	}
+}
+
+func TestLegacyBashMustExist(t *testing.T) {
+	doc := "compose: {files: [c.yaml]}\nhooks: {legacy_bash: scripts/h.sh}\n"
+	dir := t.TempDir()
+	_, ps := ParseProjectFile([]byte(doc), dir)
+	if got := locations(ps); !reflect.DeepEqual(got, []string{"hooks.legacy_bash"}) || !strings.Contains(ps.Error(), "not found") {
+		t.Fatalf("missing file: %v", ps)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "scripts", "h.sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, ps = ParseProjectFile([]byte(doc), dir); !strings.Contains(ps.Error(), "not a regular file") {
+		t.Fatalf("directory: %v", ps)
+	}
+	dir = t.TempDir()
+	writeFiles(t, dir, "scripts/h.sh")
+	if _, ps = ParseProjectFile([]byte(doc), dir); len(ps) != 0 {
+		t.Fatalf("existing file: %v", ps)
 	}
 }
 

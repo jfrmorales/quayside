@@ -84,13 +84,14 @@ func TestValidateProblems(t *testing.T) {
 	cfg := filepath.Join(home, "c.yaml")
 	write(t, cfg, "build_concurrency: 0\nprojects:\n  shop: {repo: r, path: ~/shop}\n  gone: {repo: r, path: ~/gone}\n")
 
-	out, errOut, code := execute(t, testEnv(home), nil, "validate", "--config", cfg)
+	out, _, code := execute(t, testEnv(home), nil, "validate", "--config", cfg)
 	if code != 3 {
 		t.Fatalf("code = %d", code)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	want := []string{
 		cfg + ": build_concurrency: must be >= 1, got 0",
+		cfg + ": projects.gone.path: " + filepath.Join(home, "gone") + " does not exist or is not a directory",
 		filepath.Join(proj, ".quayside.yaml") + ": health.max_restarts: must be >= 1, got 0",
 		filepath.Join(proj, ".quayside.yaml") + ": rollback.keep: must be >= 1, got 0",
 	}
@@ -102,8 +103,28 @@ func TestValidateProblems(t *testing.T) {
 			t.Errorf("line %d = %q, want %q", i, lines[i], want[i])
 		}
 	}
-	if !strings.Contains(errOut, "project gone") {
-		t.Errorf("expected a skip note for the missing path, got %q", errOut)
+}
+
+func TestValidateMissingPathAloneIsAProblem(t *testing.T) {
+	home := t.TempDir()
+	cfg := filepath.Join(home, "c.yaml")
+	write(t, cfg, "projects:\n  gone: {repo: r, path: ~/gone}\n")
+	out, _, code := execute(t, testEnv(home), nil, "validate", "--config", cfg)
+	if code != 3 || !strings.Contains(out, "projects.gone.path") {
+		t.Errorf("code=%d out=%q", code, out)
+	}
+}
+
+func TestValidateLegacyBashMissing(t *testing.T) {
+	home := t.TempDir()
+	proj := filepath.Join(home, "shop")
+	write(t, filepath.Join(proj, "compose.yaml"), "services: {}\n")
+	write(t, filepath.Join(proj, ".quayside.yaml"), "hooks: {legacy_bash: scripts/hooks.sh}\n")
+	cfg := filepath.Join(home, "c.yaml")
+	write(t, cfg, "projects:\n  shop: {repo: r, path: ~/shop}\n")
+	out, _, code := execute(t, testEnv(home), nil, "validate", "--config", cfg)
+	if code != 3 || !strings.Contains(out, "hooks.legacy_bash: file \"scripts/hooks.sh\" not found") {
+		t.Errorf("code=%d out=%q", code, out)
 	}
 }
 
@@ -162,8 +183,11 @@ func TestValidateProjectWithoutQuaysideFile(t *testing.T) {
 func TestValidateExamples(t *testing.T) {
 	// Run as a user that is not root so the check does not depend on who
 	// runs the tests; the examples carry no owner field.
-	_, _, code := execute(t, testEnv(t.TempDir()), nil, "validate", "--config", "../../examples/config.yaml")
+	// Project paths must exist, so create the example's.
+	home := t.TempDir()
+	write(t, filepath.Join(home, "repositories", "shop", "compose.yaml"), "services: {}\n")
+	out, _, code := execute(t, testEnv(home), nil, "validate", "--config", "../../examples/config.yaml")
 	if code != 0 {
-		t.Errorf("code = %d", code)
+		t.Errorf("code = %d, out = %q", code, out)
 	}
 }

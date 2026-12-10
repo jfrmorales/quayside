@@ -121,6 +121,13 @@ func TestEvaluate(t *testing.T) {
 			now: at(5 * time.Second), want: Failed, statuses: []Status{Fail}, reasons: []string{"restarted 2 times"},
 		},
 		{
+			// Documented behaviour: restarts >= max_restarts fail even when
+			// the container later exited 0.
+			name: "restarts reach max then exit 0: still fail",
+			cs:   []Container{{Name: "a", State: "exited", ExitCode: 0, RestartCount: 2}}, base: Baseline{"a": 0},
+			now: at(time.Minute), want: Failed, statuses: []Status{Fail}, reasons: []string{"restarted 2 times"},
+		},
+		{
 			name: "restarts counted from baseline",
 			cs:   []Container{{Name: "a", State: "running", Health: "healthy", RestartCount: 6}}, base: Baseline{"a": 5},
 			now: at(5 * time.Second), want: Pass, statuses: []Status{OK},
