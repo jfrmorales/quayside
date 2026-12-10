@@ -95,6 +95,6 @@
 ## Next
 
 - Migrate the remaining projects, starting with one that has sops secrets.
-- Release binaries, so that hosts do not need a local cross-build.
 - v0.2: daemon, webhook, poller and queue with coalescing, socket API.
-- Release binaries and the systemd unit.
+- Release binaries and the systemd unit, so that hosts do not need a local
+  cross-build.
