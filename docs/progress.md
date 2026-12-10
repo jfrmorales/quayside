@@ -230,15 +230,24 @@
   the poller and the webhook ignore `[skip ci]`.
 - Forgejo blocks webhooks to private addresses by default
   (`ALLOWED_HOST_LIST = external`), and the daemon listens on a WireGuard
-  address. Webhooks need that setting on the forge first.
+  address.
+- Decision, the same day: no push webhooks and no poller on that host. Every
+  deploy job there runs the tests before the SSH call, and uses
+  `paths-ignore`, so the CI is the gate; the poller and a webhook would deploy
+  heads the CI has not passed or skips. The daemon runs with `--no-poll`; the
+  poller had been on for eight minutes and queued nothing. The CI keeps
+  calling `ssh-dispatch`, which now goes through the daemon's queue. The docs
+  say how to choose the trigger, and a commit-status gate is an open question
+  for v0.3.
+- Pitfall: Forgejo reads `[skip ci]` anywhere in a commit message, the body
+  included. A commit whose body only mentioned it started no run.
 
 ## Next
 
 - Retire what is left of the old deploy script and its rollback script, once
   rolling back to a pre-migration image is no longer needed.
-- Webhooks in production: allow the daemon's address in Forgejo's
-  `ALLOWED_HOST_LIST`, add one webhook per project, then retire the CI SSH
-  key.
+- v0.3: a commit-status gate for the poller and the webhook, then commit
+  statuses back to the forge. Only then can a CI-gated host drop the SSH key.
 - Run the e2e suite on arm64 with the daemon part.
 - Release binaries and the systemd unit, so that hosts do not need a local
   cross-build.

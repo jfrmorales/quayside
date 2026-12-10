@@ -58,13 +58,25 @@ quayside validate    # host config and every .quayside.yaml
 quayside reload      # the daemon rereads the config
 ```
 
-The poller deploys a project that was never deployed on its next pass (within
-`poll_interval`). To deploy at once and watch it: `quayside deploy shop`.
+To deploy at once and watch it: `quayside deploy shop`. With the poller on,
+a project that was never deployed is also deployed on its next pass.
 
-## 3. In the forge (optional)
+## 3. Choose what triggers a deploy
 
-Without a webhook, a push deploys within `poll_interval`. With one, it deploys
-at once.
+**If the project's CI runs tests, the CI is the trigger.** The webhook and
+the poller deploy the head of the branch as soon as they see it: before the
+tests finish, when they fail, and for commits the CI skips (`[skip ci]`,
+`paths-ignore`). A gated project deploys from the CI instead: the deploy job
+runs the tests and then calls `quayside ssh-dispatch` through an SSH
+forced-command, which hands the deploy to the daemon's queue and streams its
+log and exit code back to the job (see [migrating.md](migrating.md) for the
+forced-command). Run the daemon with `--no-poll` on a host whose projects are
+all gated, and give them no `webhook_secret_file`.
+
+**If the project has no CI, push is the trigger:** the poller alone (a push
+deploys within `poll_interval`) or a webhook as well (at once), as below.
+
+### Webhook
 
 ```sh
 umask 077; openssl rand -hex 32 > ~/.config/quayside/hooks/shop.secret

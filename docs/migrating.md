@@ -107,11 +107,16 @@ migration.
 
 ## Moving to the daemon (v0.2)
 
-Once the projects deploy through `quayside ssh-dispatch`, the daemon replaces
-the SSH trigger. Both can run side by side: with a daemon running,
-`ssh-dispatch` and `quayside deploy` hand the deploy to its queue, so a CI job
-over SSH and a webhook for the same push give one deploy and a no-op ("up to
-date").
+Once the projects deploy through `quayside ssh-dispatch`, the daemon takes
+over the runs: with a daemon running, `ssh-dispatch` and `quayside deploy`
+hand the deploy to its queue and follow its log.
+
+**Keep the CI as the trigger when it gates deploys.** If the deploy jobs run
+tests before the SSH call, a push webhook or the poller would deploy commits
+the CI has not passed (or skips on purpose). On such a host run the daemon
+with `--no-poll`, skip step 4 and keep the SSH key; the daemon still brings
+the queue, the coalescing and the dashboard. That was the case on the first
+production host.
 
 1. **Install** the new binary and validate it against the live config
    (`quayside validate`) before restarting anything.
@@ -130,15 +135,16 @@ date").
    The unit needs `KillMode=mixed` and a `TimeoutStopSec` longer than
    `--grace`, or a restart kills the git and compose processes of a running
    deploy.
-4. **Webhooks, one project at a time.** Write a secret
+4. **Webhooks, one project at a time** (only for projects the CI does not gate). Write a secret
    (`umask 077; openssl rand -hex 32 > ~/.config/quayside/hooks/<p>.secret`),
    set `webhook_secret_file`, `quayside reload`, and add the webhook in the
-   forge (see [adding-a-project.md](adding-a-project.md)). Use the forge's
+   forge (see [adding-a-project.md](adding-a-project.md); the forge may have
+   to allow the daemon's private address). Use the forge's
    "test delivery": a 202 means the signature matched (the daemon log shows
    what it did with it), a 401 means the secret differs.
-5. **Retire the SSH path.** When every project has a webhook (or relies on
-   the poller), remove the deploy job from the CI workflows, then the forced-
-   command key from `authorized_keys` and the old dispatcher.
+5. **Retire the SSH path** once no project needs it: remove the deploy job
+   from the CI workflows, then the forced-command key from `authorized_keys`
+   and the old dispatcher.
 
 Housekeeping does not change: the daemon prunes after each deploy as the CLI
 did, following `prune.images` and `prune.buildx`.

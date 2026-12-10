@@ -473,6 +473,13 @@ with coalescing, socket API. After this the inbound SSH key is retired.
   same kind with a flag.
 - Where does a deploy report its result to the CI job once the CI only fires a
   webhook? A commit status (v0.3) is probably enough.
+- **A CI gate for the webhook and the poller.** Both deploy the head as soon
+  as they see it, so a project whose CI runs tests before deploying keeps the
+  CI as its trigger (SSH forced-command into `ssh-dispatch`, which gives the
+  job the log and the exit code). Letting the poller and the webhook wait for
+  a green commit status on the forge would give gated projects the safety net
+  and allow retiring the SSH key. It needs a forge API token and is v0.3
+  material.
 - The dashboard and the webhook share one listener. A host whose dashboard
   must stay on a VPN while the forge can only reach a public address would
   need a second, webhook-only listener.
