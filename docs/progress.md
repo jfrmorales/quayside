@@ -60,25 +60,7 @@
     compose files it reads are those of the working tree.
   - Prune failures are logged and do not change a deploy's result.
 
-## Next
-
-- Real-docker end-to-end run on an arm64 host (build tag `e2e`): name clash,
-  orphans, tagging and retention, rollback and release, prune.
-- v0.2: `serve` (webhook, poller, queue with coalescing, socket API).
-- Release binaries and the systemd unit.
-
-## Earlier plan (done or superseded)
-
-
-- `internal/gitops` (fetch, reset, branch resolution) and `internal/lock`
-  behind interfaces with in-memory fakes.
-- `internal/compose` and `internal/docker` wrappers; wire the health gate to
-  real container snapshots (including orphans of the compose project).
-- `internal/secrets` (sops decrypt, atomic write, `--check`) and
-  `internal/hooks`.
-- `internal/store` (SQLite history) and the pipeline, then `deploy`.
-- Release binaries and an e2e suite (build tag `e2e`) once there is something
-  to deploy.
+## 2026-12-10 (hosting and end-to-end)
 
 ### Repository hosting
 
@@ -104,4 +86,5 @@
 
 - Run the e2e suite on the arm64 production host, then migrate the first real
   project by making `ssh-dispatch` the forced-command of the CI key.
-- v0.2: daemon, webhook, poller and queue.
+- v0.2: daemon, webhook, poller and queue with coalescing, socket API.
+- Release binaries and the systemd unit.
